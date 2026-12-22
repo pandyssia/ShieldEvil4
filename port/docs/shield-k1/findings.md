@@ -474,3 +474,36 @@ lake's view turns; averages of two halves of the turn, 3D draws only:
 **Tablet traps:** in Console Mode without HDMI a system dialog comes up again and again, and a blind `input tap` can hit
 "Exit Console Mode". Look for the button with `uiautomator dump` before every tap. With the menu's error log off, the lines
 are only in `logcat`.
+
+## 28. Draws beside the picture left out; unchanging scenery told by the cache flushes (`measured-K1`, 2026-12-22, `c8eedeb5`)
+
+**Draws beside the picture** (`RE4_GX_CULL=1`, set for `shieldtablet`; `gx_outside.h`, `GxCore::Outside`). A 3D draw goes when
+all its vertices lie beyond the same edge of the scissor (2 px margin) or behind the camera, tested before the division by w.
+It mostly stops at the first vertex. Not with real-time shadows or in-between pictures (60 FPS).
+- Lake (r11b): 270-380 of about 740 draws a picture, 8-10 thousand vertices. Section 27's 16-18 % did not count those behind
+  the camera.
+- `RE4_GX_CULL=2` (drawn all the same, the GPU asked for each whether a pixel passed): 0 of 420,226 draws in the lake, 0 of
+  143,309 in r108. The check works: with the border 200 px too far in (`=3`) 27-45 % showed a pixel.
+- Lake, two runs each way, in turn, processor time of the render thread a picture: 26.6 and 26.8 ms drawn, **24.0 and 24.4 ms
+  left out**. Pictures a second the same: the GPU (33-34 ms) limits this view.
+
+**Unchanging scenery** (`RE4_GX_REUSE=3`, a measurement; nothing is kept yet). The game flushes the data cache for what it
+writes for the GP (`DCStoreRange`, `DCFlushRange`, ...), which the port ignored. `re4gx::noteWritten` now notes those calls,
+files read and ARAM copies, by KB. Every display list is compared by hash with its last use, and with what was noted.
+
+| Per picture | Lake, view turning | r108, standing | r108, walking |
+|---|---|---|---|
+| List vertices unchanged, nothing noted | about 50-83 % | 88 % | 83-90 % |
+| The same converted | 1.0-5.3 MB | 3.8 MB | 3.7-8.3 MB |
+| Unchanged but noted (converted for nothing) | about 1-3 % | 0 | 0 |
+| Changed, nothing noted | 17 times in 100 s, one list | 0 | 0 |
+| Time of the check by notes | 0.2-0.3 ms | 0.1-0.2 ms | 0.2-0.3 ms |
+
+- The 17 were one list (10,512 vertices, positions at 0x8139a480). With the decoder on the game's thread
+  (`RE4_GX_GPTHREAD=0`, 90 s) there were 0. So most likely the decoder read it between the write and its flush. The flush is
+  then noted after the read, so a kept copy would be renewed at the next use.
+- Comparing by hash (sections 10, 11) cost as much as it saved, about 11 ms of the helpers' time.
+- Expected from keeping these vertices in GPU buffers (`estimate`): the copy runs at about 1.1 GB/s (section 15), so 1-5 ms of
+  the render thread in the lake, 3-7 ms in r108, and most of the helpers' conversion. No gain where the GPU limits.
+- **Not checked:** a room change through a door, fights, events, other rooms, loading a save in play. Kept vertices must also
+  go when a room's memory is used again; files read are noted, a CPU decompression into place is not unless it is flushed.
