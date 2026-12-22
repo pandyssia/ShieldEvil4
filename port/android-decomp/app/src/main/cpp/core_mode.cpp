@@ -73,6 +73,15 @@
 namespace {
 
 #define LOG(...) re4gx::LogTo("RE4Core", __VA_ARGS__)
+// The performance lines every few seconds, and the timing only they need: off in play, on with RE4_GX_STATS=1 or a
+// GPU measurement (RE4_GPU_BENCH).
+static bool statsWanted() {
+  static const bool on = [] {
+    const char *v = std::getenv("RE4_GX_STATS"), *b = std::getenv("RE4_GPU_BENCH");
+    return (v && *v == '1') || (b && *b);
+  }();
+  return on;
+}
 
 struct CoreApi {
   void *main{};
@@ -734,6 +743,7 @@ struct BenchStep {
   int halfDof = 1;     // GPU step e: the depth of field's blur at half the resolution
   int potato = -1;     // the Potato mode bits for the step (-1: as the menu has them; r21d, 30.10.2026)
   int dither = -1;     // "Smooth gradients" (-1: as the menu has it)
+  int tev = -1;        // the TEV in floats (gTevFloats; -1: as it is)
   int upscaler = -1;   // the upscaler (-1: as the menu has it; 0 off, 1 SGSR, 2 FSR)
 };
 struct Bench {
@@ -1439,6 +1449,8 @@ void benchApply(const BenchStep &step) {
   optInvalidate = step.invalidate;
   optTiled = step.tiled;
   optHalfDof = step.halfDof;
+  static const int tevNormal = re4gx::gTevFloats.load();
+  re4gx::gTevFloats = step.tev >= 0 ? step.tev : tevNormal;
   optSerial++;
   if (api.setDof) api.setDof(step.dof);
   // (the benchmark measures without the real-time shadows, as before 16.11.2026: the menu's switches only)
@@ -1479,6 +1491,7 @@ void benchTick(std::chrono::steady_clock::time_point now) {
         if (at[used] == '/' && std::sscanf(at + used, "/%d%n", &step.potato, &more) == 1) used += more;
         if (at[used] == '/' && std::sscanf(at + used, "/%d%n", &step.dither, &more) == 1) used += more;
         if (at[used] == '/' && std::sscanf(at + used, "/%d%n", &step.upscaler, &more) == 1) used += more;
+        if (at[used] == '/' && std::sscanf(at + used, "/%d%n", &step.tev, &more) == 1) used += more;
         bench.steps.push_back(step);
         at += used;
         if (*at == ',') at++;
@@ -1589,7 +1602,7 @@ void benchTick(std::chrono::steady_clock::time_point now) {
   LOG("GPU bench %d/%zu: scale %s, %d samples%s, anisotropy %.0f, depth of field %s%s, copy targets forgotten %s%s: "
       "GPU %s per picture, "
       "present %s, %.1f pictures/s, %.1f presents/s, renderer CPU %.1f ms, GPU clock %s, load %s, "
-      "work (load x clock) %s, GPU behind %s, %.0f draws per picture, smooth gradients %d, upscaler %d",
+      "work (load x clock) %s, GPU behind %s, %.0f draws per picture, smooth gradients %d, upscaler %d, float TEV %d",
       bench.index + 1, bench.steps.size(), ScaleName(infoScale.load()).c_str(), gx->Samples(),
       gx->Samples() > 1 ? (gx->TiledMsaa() ? tiles : " in own buffers") : "", gx->Anisotropy(),
       step.dof ? "on" : "off",
@@ -1598,7 +1611,7 @@ void benchTick(std::chrono::steady_clock::time_point now) {
       step.potato < 0 ? "" : step.potato == 0 ? ", Potato mode off" : PotatoName(step.potato).c_str(),
       gpu, present, pictures, secs > 0 ? (s.presents - bench.at.presents) / secs : 0.0,
       bench.runCount ? bench.runMs / bench.runCount : 0.0, clock, busy, work, behind,
-      chunks ? static_cast<double>(s.draws - bench.at.draws) / chunks : 0.0, step.dither, step.upscaler);
+      chunks ? static_cast<double>(s.draws - bench.at.draws) / chunks : 0.0, step.dither, step.upscaler, step.tev);
   bench.measuring = false;
   bench.index++;
   if (bench.index >= static_cast<int>(bench.steps.size())) {
@@ -2154,7 +2167,7 @@ void longRunLine(double ms, long long cpuNs, const re4gx::GxStats &a, const re4g
   char gpu[40] = "not measured";
   if (b.gpuTimed > a.gpuTimed)
     std::snprintf(gpu, sizeof(gpu), "%.1f ms", (b.gpuMicros - a.gpuMicros) / 1000.0 / (b.gpuTimed - a.gpuTimed));
-  LOG("GX long run %u: %.1f ms (the render thread computed %.1f ms of it) in r%03x, %u draws, %u textures decoded "
+  if (statsWanted()) LOG("GX long run %u: %.1f ms (the render thread computed %.1f ms of it) in r%03x, %u draws, %u textures decoded "
       "(mipmaps %.1f ms, HD %.1f ms), %u programs made (%u from the cache), %.1f ms loading, %u EFB copies, GPU %s; "
       "core %d at %u of %u MHz",
       count, ms, cpuNs / 1e6, frame.room, b.draws - a.draws, b.textures - a.textures, (b.mipUs - a.mipUs) / 1000.0,
@@ -2960,6 +2973,7 @@ bool drawGx() {
   gx->SetFogTint(bloodMistEnv > 0 ? bloodMistEnv : optBloodMist.load());
   static const char *ditherEnv = getenv("RE4_GX_DITHER");  // 0 / 1 wins over the menu
   const BenchStep *benchStep = bench.index >= 0 ? &bench.steps[static_cast<size_t>(bench.index)] : nullptr;
+  gx->SetTiming(statsWanted() || autoLevelOn || benchForcing());
   gx->SetDither(benchStep && benchStep->dither >= 0 ? benchStep->dither == 1
                 : ditherEnv && *ditherEnv           ? *ditherEnv == '1'
                                                     : optDither.load() != 0);
@@ -3050,14 +3064,14 @@ bool drawGx() {
         autoNote(ahead, smoothOn);
         pictureHold.behind++;
         if (pictureHold.behind == 1 || pictureHold.behind % 600 == 0)
-          LOG("picture pacing: %u new pictures not held back so far (the renderer behind the game: its next picture "
+          if (statsWanted()) LOG("picture pacing: %u new pictures not held back so far (the renderer behind the game: its next picture "
               "there already; %u held)", pictureHold.behind, pictureHold.held);
       } else {
         pictureHold.held++;
         skipNext = chunk;
         chunk = nullptr;
         if (pictureHold.held == 1 || pictureHold.held % 600 == 0)
-          LOG("picture pacing: %u new pictures held back one vsync so far (a steady rhythm at 30 a second: %d vsyncs a "
+          if (statsWanted()) LOG("picture pacing: %u new pictures held back one vsync so far (a steady rhythm at 30 a second: %d vsyncs a "
               "picture; %u not held, the renderer behind)", pictureHold.held, re4gx::PictureHold::Target(period),
               pictureHold.behind);
       }
@@ -3514,7 +3528,7 @@ bool drawGx() {
     if ((++gxChunks % 300) == 1) {
       const auto &s = gx->Stats();
       const double seconds = std::chrono::duration<double>(now - gxSince).count();
-      LOG("GX: %u chunks, %u draws (%u per chunk), run %.1f ms (max %.1f), shown %.1f/s, %u programs, %u textures, "
+      if (statsWanted()) LOG("GX: %u chunks, %u draws (%u per chunk), run %.1f ms (max %.1f), shown %.1f/s, %u programs, %u textures, "
           "%u copies, %u held pictures, %u missing, %u shader errors, %u inexact dst alpha, %u programs from the cache, "
           "%u ahead of their first draw, %u kept, %u deleted unused, base vertex %s, %u autofocus passes, %u EFB "
           "restores (MSAA on the tiles), %u skipped",
@@ -3531,7 +3545,7 @@ bool drawGx() {
         char gpu[32] = "not measured";
         if (timed)
           std::snprintf(gpu, sizeof(gpu), "%.1f ms", (s.gpuMicros - gxWork.gpuMicros) / 1000.0 / timed);
-        LOG("GX work per chunk: %.0f uniform uploads (%.0f KB, %.0f the same not sent), %.0f program switches, %.0f texture binds, "
+        if (statsWanted()) LOG("GX work per chunk: %.0f uniform uploads (%.0f KB, %.0f the same not sent), %.0f program switches, %.0f texture binds, "
             "%.0f state changes, %u stream waits, %u stream switches (%u inside a chunk), %u vertex ring waits, GPU %s",
             (s.uniformUploads - gxWork.uniformUploads) / n, (s.uniformBytes - gxWork.uniformBytes) / n / 1024.0,
             (s.uniformSame - gxWork.uniformSame) / n,
@@ -3545,9 +3559,9 @@ bool drawGx() {
         char present[32] = "not measured";
         if (shownTimed)
           std::snprintf(present, sizeof(present), "%.2f ms", (s.presentMicros - gxWork.presentMicros) / 1000.0 / shownTimed);
-        LOG("GX present: %u refreshes, GPU %s each; upscaler %u pictures, %u shown again", shown, present,
+        if (statsWanted()) LOG("GX present: %u refreshes, GPU %s each; upscaler %u pictures, %u shown again", shown, present,
             s.upscalePasses - gxWork.upscalePasses, s.upscaleKept - gxWork.upscaleKept);
-        LOG("GX menu settings: r%03x, screen %dx%d, scale %sx, %d samples, anisotropy %.0f, mip bias %.2f, format %d, upscaler %d, "
+        if (statsWanted()) LOG("GX menu settings: r%03x, screen %dx%d, scale %sx, %d samples, anisotropy %.0f, mip bias %.2f, format %d, upscaler %d, "
             "fxaa %d, sharpen %d, crt %d, dof %d, bloom %d, flares %d, shadows %d, smooth gradients %d, 60 FPS %d, vertex "
             "ring %d%s",
             static_cast<unsigned>(frame.room), width, height, ScaleName(gx->Halves()).c_str(), gx->Samples(),
@@ -3558,7 +3572,7 @@ bool drawGx() {
         // (driver calls), less when it waits for the GPU; and the kind of core it got
         const int cpu = sched_getcpu();
         const unsigned khz = cpu >= 0 ? re4cpu::CurrentKHz(cpu) : 0;
-        LOG("GX render thread: %.1f ms of processor time per chunk of %.1f ms run, on fast/middle/slow cores "
+        if (statsWanted()) LOG("GX render thread: %.1f ms of processor time per chunk of %.1f ms run, on fast/middle/slow cores "
             "%.0f/%.0f/%.0f %%, now on core %d at %u MHz",
             gxRunCpuNs / 1e6 / n, gxRunMs / n, gxRunOnKind[2] * 100.0 / n, gxRunOnKind[1] * 100.0 / n,
             gxRunOnKind[0] * 100.0 / n, cpu, khz / 1000);
@@ -3568,7 +3582,7 @@ bool drawGx() {
         double split[GxStats::kSplitKinds];
         for (int k = 0; k < GxStats::kSplitKinds; k++)
           split[k] = (s.splitNs[k] - gxWork.splitNs[k]) / 1e6 / n;
-        LOG("GX render thread split per chunk: draw calls %.1f ms, uniform blocks %.1f, binds (programs, textures, "
+        if (statsWanted()) LOG("GX render thread split per chunk: draw calls %.1f ms, uniform blocks %.1f, binds (programs, textures, "
             "vertex setup) %.1f, render state %.1f, vertex buffers %.1f; shader keys and programs %.1f, textures in "
             "(decode, upload) %.1f, BP (EFB copies, clears, effects) %.1f, XF %.1f, the rest %.1f",
             split[GxStats::kSplitDraw], split[GxStats::kSplitUniform], split[GxStats::kSplitBind],

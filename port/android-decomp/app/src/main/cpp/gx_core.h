@@ -243,6 +243,7 @@ struct GxCore {
   // 2 strong; the fog colour the game sets (GX fog, FillPixel) turned deep red by its brightness, so only what the
   // fog covers turns red
   int fogTint = 0;
+  bool timing = false;  // SetTiming
   bool dither = false;  // SetDither: the 3D's shading and fog dithered (GxFragmentShader)
   bool colourShown = false, colourFailed = false;
   // CRT (GxRenderer::SetCrt, 0.99.9): 0 off, 1 light, 2 strong; after each display copy its game lines (crtLines,
@@ -1070,6 +1071,7 @@ struct GxCore {
   void SetColour(int mode, int level);
   void SetFogTint(int level);
   void SetDither(bool on);
+  void SetTiming(bool on) { timing = on; }
   void SetFlares(bool on);
   void SetFlareHalos(bool on);
   void SetBloom(int level);
