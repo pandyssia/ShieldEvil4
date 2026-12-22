@@ -300,6 +300,7 @@
 //   pl: Leon's position is not a number in r21d (frame N, M frames after the room started)
 #include "types.h"
 #include "re4_mem1_map.h"
+#include "re4_runtime.h"
 #include "em.h"
 #include "em10.h"
 #include "emwep.h"
@@ -1681,7 +1682,7 @@ void sectionLog(unsigned n, GLOBAL_WK* g)
         return;
     }
     const unsigned left = re4_cpu_skip_window();
-    if (g_runWindow.take(n, kRunWindowLines, "run")) {
+    if (re4_periodic_log() && g_runWindow.take(n, kRunWindowLines, "run")) {
         const double f = s.frames;
         re4_log("frame: %u frames in r%03x: logic %.1f ms, drawing %.1f ms (render %.1f, models %.1f), rest %.1f ms, "
                 "frame end %.1f ms, waiting %.1f ms (averages; the longest frame %.1f ms); %u pictures left out "

@@ -361,3 +361,62 @@ standing still behind the OPTIONS screen (689 draws), 2x, 4x MSAA, FSR; steps of
 - Not judged: the look. The test compressed level 0 anew instead of repacking the game's own blocks.
 - The GPU's time is mostly in writing pixels and in shader work: from section 23, 4x MSAA about 13 ms, and about 7 ms
   that do not grow with the pixels (estimated from 1x against 2x; clocks may differ).
+
+## 25. Kepler details: float shaders, draw order, discard (`measured-K1`, 2026-12-22, `shield-shader-test`, `shield-float-shaders`)
+
+**Result: the TEV in floats instead of whole numbers saves about 5 ms a picture in a heavy view.** It is in `master`, on
+for the Shield Tablet only.
+
+Why: the shaders copied the GameCube's colour stages (TEV) in GLSL `int`. Kepler has true 32-bit integer
+instructions, and multiply, shift and int/float conversion run at about a sixth of the rate of a float multiply-add (32
+instead of 192 a clock; `reference`, not measured here). Each TEV stage has an estimated 15-20 of them, each texture read
+a conversion. Low-precision or 8-bit data is not the problem: textures and render targets are converted by fixed hardware.
+
+All figures 2x, 4x MSAA unless stated, FSR on, steps of one run.
+
+| View | Whole numbers | Floats |
+|---|---|---|
+| r11b lake, OPTIONS open (678 draws) | 32.4, 32.0 ms; 27.5-28.2 pictures/s | 27.7, 27.0 ms; 29.7-30.0 |
+| same, no MSAA | 22.0 ms | 16.9 ms |
+| save room, 266 draws | 23.4, 23.4 ms | 20.5 ms (3D draws only: 21.5-22.4) |
+
+**What bounds the GPU in the lake view** (each a switch in the test branch):
+
+| Test | GPU | Reading |
+|---|---|---|
+| Normal | 30.1-30.8 ms | |
+| First texture times vertex colour, nothing else | 19.8 ms | all shader work together: about 10 ms |
+| `RE4_GX_TEV_TEST=1` (simpler, still `int`) | 31.2 ms (own run) | no gain: the number type matters, not the rounding |
+| No alpha test (no `discard`) | 28.6 ms | at most 1.5-2 ms, and foliage and hair would break |
+| Depth test before the shader where a discarding draw writes no depth | 30.0-30.7 ms | no gain, although many draws took it (counted) |
+| Depth never cleared (still view: the final depth is there from the start) | 30.2-31.0 ms | no gain from a better draw order |
+| Depth test always passes | 37.6 ms | hidden pixels already skipped are worth 5.5 ms: the game's order is good |
+
+Caveat: the log proves the "never cleared" switch acted at least once, not in every picture. Treat the draw order as
+strongly unlikely to pay, not as excluded.
+
+**How it is made** (`FloatStages`, `gx_gl_shader.cpp`):
+- Values stay 0..255 as floats and are not rounded between stages, only at the end. With fog the colour rounds down, as the
+  hardware's does; the first version rounded to nearest and was 0.5-0.8 of 255 brighter.
+- Inputs a, b, c still wrap to 8 bits where a register may be outside 0..255; compares and the alpha test use whole numbers.
+- "Smooth gradients" dithers once, at that last rounding.
+- Indirect textures (water and heat distortion): the coordinates stay whole numbers, because their masks, shifts and wraps
+  must be exact; the colour stages are floats. PSone mode and Vulkan keep whole numbers altogether.
+- `RE4_GX_TEV_FLOAT=1` turns it on; `CoreActivity` sets it for `shieldtablet`. Other devices keep the exact numbers
+  (plan.md ground rules 2 and 3). Prepared programs are found by their text, so the first start after the update makes
+  them anew once.
+- `RE4_GPU_BENCH` has an 11th field for it (0 whole numbers, 1 floats).
+
+**Traps met:**
+- A failed shader draws nothing, and a scene with 3/4 of its draws missing looks like a large gain (15.6 ms). Check
+  "shader errors" and the draws per picture before believing a step.
+- The renderer starts anew at every bench step, so counters in it must be logged while the step runs.
+- The OPTIONS screen makes the view stand still, but it is too dark to compare colours. Use the save room for that.
+
+## 26. Performance log and timing off in play (2026-12-22)
+
+The lines every few seconds (`GX: n chunks`, `GX work`, `GX present`, `GX menu settings`, `GX render thread`, `GX long run`,
+`frame:`, `audio: n blocks`) and the timing only they need (GPU timer queries, the render thread's split) are off by default.
+`RE4_GX_STATS=1` or a `RE4_GPU_BENCH` turns on the app's lines; the core's `frame:` and `audio:` lines need
+`RE4_GX_STATS=1`. `test-core-app.ps1` sets it. The GPU timer still runs for Dynamic resolution and the in-game benchmark, which steer by it. Errors, warnings and one-time lines
+stay. A play report therefore has no performance figures unless the switch was set.

@@ -373,6 +373,8 @@ public:
   // rounding everywhere (bands become a fine, even grain). Flat 2D, movies and alpha never. Programs of its own (kKeyDither): off, the
   // shaders are the ones without it. OpenGL ES only. Takes effect with the next draws; not in the PSone demake, which has its own dither.
   void SetDither(bool on);
+  // the GPU's time measured (timer queries) and the render thread's work split up, from the next chunk on
+  void SetTiming(bool on);
   // Lens flares (wish of the project owner, 04.11.2026; off by default): a small, faint glow and streak around
   // what the game draws as light (additive 3D effects: flames, candles, lamp glows), drawn after the scene's
   // last 3D draw (under the HUD), only where the source is not hidden in the EFB depth, faded in and out over

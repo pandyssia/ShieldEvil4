@@ -317,6 +317,9 @@ void re4_gx_photo(int on, int refused);
  * re4_gx_wide_now: that decision so far, -1 none yet in this chunk. */
 void re4_gx_wide(int on);
 int re4_gx_wide_now(void);
+/* The performance lines every few seconds ("frame:", "audio:"; runtime/ai.cpp): always on the PC, in the app only with
+ * RE4_GX_STATS=1 (as the app's own, core_mode.cpp statsWanted). */
+int re4_periodic_log(void);
 
 #ifdef __cplusplus
 }

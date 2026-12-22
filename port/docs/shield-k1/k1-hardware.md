@@ -17,6 +17,7 @@ Source: the user's K1Bench measurements and guideline set in [reference/](refere
 - Hierarchical-Z: front-to-back draw order was 15x faster than back-to-front.
 - Shader ALU: GL 238 vs Vulkan 144-157 GFLOPS (Vulkan about 35% slower). FP64 about 12 GFLOPS (1/24 of FP32).
 - ETC2 textures sampled faster than RGBA8.
+- GLSL `int` multiply, shift and int/float conversion are slow (about 1/6 of float, `reference`). Writing the TEV in floats saved about 5 of 32 ms (`measured-K1`, findings.md section 25). Use floats in any new shader.
 
 ## Vulkan (not used, see decisions.md)
 - Only Vulkan 1.0.24 with four device extensions. `timestampPeriod` is reported as 3 ns but the real value is about 2.606 ns (about 15% overstatement).

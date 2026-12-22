@@ -452,6 +452,8 @@ if ($DebugHud) {
     # the debug build's own displays (event counters, score, process bars); the app hides them by default
     $settings = if ($settings) { "$settings;RE4_DEBUG_HUD=1" } else { 'RE4_DEBUG_HUD=1' }
 }
+# the performance lines the evaluation below reads (off in play)
+$settings = if ($settings) { "$settings;RE4_GX_STATS=1" } else { 'RE4_GX_STATS=1' }
 if ($Scale -gt 0) {
     # internal resolution of the GX renderer (core_mode.cpp RE4_GX_SCALE, 1 to 4)
     if ($Scale -gt 4) { throw '-Scale geht von 1 bis 4.' }

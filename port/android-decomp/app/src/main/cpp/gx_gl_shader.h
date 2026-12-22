@@ -45,7 +45,9 @@ struct ShaderKey {
 };
 
 std::string GxVertexShader(const ShaderKey &key);
-std::string GxFragmentShader(const ShaderKey &key);
+// `wantFloats`: the TEV in floats instead of whole numbers (FloatStages; much faster on Kepler, not rounded between the
+// stages); the coordinates of indirect textures stay whole numbers.
+std::string GxFragmentShader(const ShaderKey &key, bool wantFloats = false);
 // The soft alpha test of MSAA (the sample mask, 1.1.0) in the fragment shaders made from now on: Vulkan's renderer on,
 // OpenGL ES's off (1.1.1: a user's Adreno 730 with MSAA lost every alpha-tested draw, grass, hair, fire, the HUD; the
 // sample mask on GLES's tiled MSAA, EXT_multisampled_render_to_texture, is not to be trusted). Default on.
@@ -75,6 +77,9 @@ std::string GxMergedVertexShader(const ShaderKey &key);
 enum TevMath { kTevMathShift = 0, kTevMathNoShift = 1, kTevMathFloat = 2, kTevMathBroken16 = 3 };
 void SetTevMath(int mode);
 int GetTevMath();
+// How GL's programs write the TEV from then on (GxFragmentShader's `wantFloats`): off, or on with RE4_GX_TEV_FLOAT=1
+// (core_mode.cpp; CoreActivity sets 1 on the Shield Tablet only, other devices keep the GameCube's exact numbers).
+extern std::atomic<bool> gTevFloats;
 const char *TevMathName(int mode);
 
 // Uniform blocks (std140, vec4/ivec4 only), shared by all programs. The XF block goes to the GPU

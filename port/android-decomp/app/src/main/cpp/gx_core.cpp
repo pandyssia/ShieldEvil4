@@ -2640,7 +2640,7 @@ void GxCore::Run(const Re4GxChunk &chunk) {
     const char *v = std::getenv("RE4_GX_SPLIT");
     return v && *v == '1';
   }();
-  m.splitTimed = splitEvery || m.stats.chunks % kSplitEvery == 0;
+  m.splitTimed = splitEvery || (m.timing && m.stats.chunks % kSplitEvery == 0);
   m.splitWeight = splitEvery ? 1 : kSplitEvery;
   if (m.splitTimed)
     m.splitAt = std::chrono::steady_clock::now();

@@ -33,6 +33,16 @@
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
+
+extern "C" int re4_periodic_log(void)
+{
+#ifdef __ANDROID__
+    static const char* const v = getenv("RE4_GX_STATS");
+    return v && *v == '1';
+#else
+    return 1;
+#endif
+}
 #include <string.h>
 
 namespace {
@@ -178,7 +188,7 @@ void tick()
     gPlayLength = gNextLength;
     play(gPlayAddr, gPlayLength);
     gBlocks++;
-    if (gBlocks % 2000 == 0) {  // every 10 s
+    if (gBlocks % 2000 == 0 && re4_periodic_log()) {  // every 10 s
         unsigned lists, voiceMs, peak, compressed, clipped;
         re4_dsp_stats(&lists, &voiceMs, &peak);
         re4_dsp_loudness(&compressed, &clipped);

@@ -913,26 +913,26 @@ struct GlRenderer final : GxCore {
 
   // Results that are ready go to the stats; then the query of this chunk starts.
   void TimerBegin() {
-    if (!timerOn)
+    if (!timerOn || !timing)
       return;
     chunkTimer.Collect(&stats.gpuMicros, &stats.gpuTimed);
     chunkTimer.Begin();
   }
 
   void TimerEnd() {
-    if (timerOn)
+    if (timerOn && timing)
       chunkTimer.End();
   }
 
   void PresentTimerBegin() {
-    if (!timerOn)
+    if (!timerOn || !timing)
       return;
     presentTimer.Collect(&stats.presentMicros, &stats.presentTimed);
     presentTimer.Begin();
   }
 
   void PresentTimerEnd() {
-    if (timerOn)
+    if (timerOn && timing)
       presentTimer.End();
   }
 
@@ -1500,7 +1500,7 @@ struct GlRenderer final : GxCore {
     const auto madeAt = std::chrono::steady_clock::now();
     Program p;
     std::string log;
-    const std::string vs = merged ? GxMergedVertexShader(k) : GxVertexShader(k), fs = GxFragmentShader(k);
+    const std::string vs = merged ? GxMergedVertexShader(k) : GxVertexShader(k), fs = GxFragmentShader(k, gTevFloats.load());
     std::string cachePath;
     std::uint64_t check = 0;
     if (!programCache.empty()) {
@@ -4460,7 +4460,7 @@ bool GlRenderer::Prewarm(double budgetMs) {
     // only from the cache: WarmProgramCache links on a thread of its own; while it runs, its binary
     // may come yet (this key again later), else the program is made at its first draw
     std::uint64_t check = 0;
-    if (access((m.CacheStem(GxVertexShader(a.key), GxFragmentShader(a.key), &check) + ".bin").c_str(), F_OK) != 0) {
+    if (access((m.CacheStem(GxVertexShader(a.key), GxFragmentShader(a.key, gTevFloats.load()), &check) + ".bin").c_str(), F_OK) != 0) {
       if (ProgramCacheWarming())
         break;
       m.aheadNext++;
@@ -4517,7 +4517,7 @@ GxWarmResult WarmProgramCache(const std::string &cache, const std::string &list,
   for (std::size_t i = 0; i < listed.size(); i += std::max<std::size_t>(1, listed.size() / 64)) {
     ShaderKey k = listed[i];
     k.centroid = centroid & (k.orthographic ? ~kKeyDither : ~0u);
-    const std::string vs = GxVertexShader(k), fs = GxFragmentShader(k);
+    const std::string vs = GxVertexShader(k), fs = GxFragmentShader(k, gTevFloats.load());
     mark = Fnv(fs.data(), fs.size(), Fnv(vs.data(), vs.size(), mark));
   }
   const std::string markPath = cache + "/ahead-" + std::to_string(centroid) + ".done";
@@ -4550,7 +4550,7 @@ GxWarmResult WarmProgramCache(const std::string &cache, const std::string &list,
       k.centroid = centroid & (k.orthographic ? ~kKeyDither : ~0u);
     if (k.centroid != (centroid & (k.orthographic ? ~kKeyDither : ~0u)))
       continue;  // another MSAA setting's program: left as it is
-    const std::string vs = GxVertexShader(k), fs = GxFragmentShader(k);
+    const std::string vs = GxVertexShader(k), fs = GxFragmentShader(k, gTevFloats.load());
     std::uint64_t check = 0;
     const std::string stem = ProgramStem(cache, tag, vs, fs, &check);
     if (done.insert(k).second) {
