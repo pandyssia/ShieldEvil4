@@ -2822,7 +2822,8 @@ void GxCore::Draw(const Re4GxDraw &d, const Re4GxChunk &chunk, const MergeCall *
   if (!p)
     return;
   const ShaderKey &k = key;
-  testEarly += (k.centroid & kKeyEarly) != 0;
+  if ((k.centroid & kKeyEarly) && ++testEarly % 5000 == 1)
+    GXLOG("GX shader test %d: %u draws with the early depth test", texTest, testEarly);
   const unsigned primitive = d.primitive & 0xFF;
   int area[4];
   if (!merge && !interpPass && DrawArea(d, chunk, area))

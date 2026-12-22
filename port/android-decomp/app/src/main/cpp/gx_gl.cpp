@@ -3843,7 +3843,7 @@ struct GlRenderer final : GxCore {
     if (r.color || r.alpha)
       mask |= GL_COLOR_BUFFER_BIT;
     if (r.depth && (texTest == 3 || texTest == 9))
-      testClears++;
+      { if (++testClears % 500 == 1) GXLOG("GX shader test %d: %u depth clears left out", texTest, testClears); }
     else if (r.depth)
       mask |= GL_DEPTH_BUFFER_BIT;
     if (mask)
