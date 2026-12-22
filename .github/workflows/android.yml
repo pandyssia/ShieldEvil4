@@ -67,7 +67,7 @@ jobs:
         run: |
           command -v qemu-arm-static || { sudo apt-get update && sudo apt-get install -y qemu-user-static; }
           cxx="$ANDROID_HOME/ndk/$NDK_VERSION/toolchains/llvm/prebuilt/linux-x86_64/bin/armv7a-linux-androideabi24-clang++"
-          "$cxx" -O2 -std=c++17 -mfpu=neon-vfpv4 -static -ffp-contract=off -I port/whole/runtime -I port/whole/include port/whole/tests/neon_test.cpp -o /tmp/neon_test
+          "$cxx" -O2 -std=c++17 -mfpu=neon-vfpv4 -static -ffp-contract=off -I port/whole/runtime -I port/whole/include -I port/android-decomp/app/src/main/cpp port/whole/tests/neon_test.cpp -o /tmp/neon_test
           qemu-arm-static /tmp/neon_test
 
       - name: Build the game core
