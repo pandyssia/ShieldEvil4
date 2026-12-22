@@ -310,3 +310,36 @@ Save in r102 (265 draws), 720p output, 4x anisotropic, tablet cool (32-34 °C ba
 - **Upscaler:** drawn once per game picture, repeats show the kept one (300 made, 62 shown again).
 - **Combinations seen on the tablet, 0 shader errors:** CRT + FSR (upscaler off, as intended), PSone look + SGSR, and
   sharpen + colour + FSR + smooth gradients across scale changes 2x/1.5x/2x. Not tried: FXAA, Dynamic resolution itself.
+
+## 23. Processor profile, all threads (`measured-K1`, 2026-12-22, branch `shield-tuning`)
+
+Benchmark place r11b (660-720 draws, view turning, game running), 2x, 4x MSAA, FSR, preparation off; simpleperf 12 s.
+Started with `RE4_TEST_BENCH=title+60:20`; do not press Start there, it opens OPTIONS and pauses the game.
+
+| Thread | Share of one core | Largest parts of the thread |
+|---|---|---|
+| Render (GL) | 62-63 % | Tegra driver 36-39 %, `memcpy` 10-14 %, kernel 12 % (shares from the paused view) |
+| Vertex helpers (2) | 34-37 % | waiting awake before sleeping 34-40 %, converting vertices the rest |
+| Game | 37 % | writing GX commands about 24 %, `captureModel` 5 %, skinning 5 % |
+| GX layer | 29-30 % | reading commands 19 %, content hash 14-17 % |
+
+- **The GPU limits this view:** 31-34 ms a picture and 3.5 ms for FSR, against 33.3. Cores ran at 1.3-1.7 GHz although
+  the governor's minimum read 1.836 GHz; the cap's cause (power, heat) is not known.
+- Bench steps in this view (it turns, so draws differ a little):
+
+| Scale, MSAA | GPU | Pictures a second |
+|---|---|---|
+| 2x, 4x | 33.9 ms | 24.5 |
+| 1.5x, 4x | 20.7 ms | 29.0 |
+| 2x, off | 21.2 ms | 30.0 |
+| 1x, off | 10.4 ms | 30.0 |
+
+- **Changed:** `KeyHash` a word a step instead of 64-bit FNV a byte, and an XF register written with the value it had no
+  longer asks for the shader again: "shader keys and programs" 3.5 to 2.2 ms a picture. The vertex ring's copy shared
+  with a helper thread (`ring_copy.h`, `RE4_GX_RING_COPY`): 8-25 % faster, chunks taking turns in one run.
+- **Together:** render thread 4-9 % less processor time a picture (two separate runs, same view order). Pictures a second
+  did not change measurably, because the GPU limits.
+- Tried without gain: a NEON copy loop with prefetch (0.56 against 0.55 GB/s).
+- Left: `captureModel` fills the old model bridge (about 0.5 ms a picture on the game thread, which has time to spare).
+- **Thumb-2:** the 32-bit build already is (99 % of the functions of the three main libraries). An ARM-mode build and
+  `-mcpu=cortex-a15` were not tried.
