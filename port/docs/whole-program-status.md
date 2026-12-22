@@ -8,6 +8,10 @@ zuerst und aktualisiert sie am Ende (siehe `CLAUDE.md`).
 Fork `pandyssia/ShieldEvil4` for the NVIDIA Shield Tablet (Tegra K1, 32 bit, Android 7.0). Measurements and
 plan: `port/docs/shield-k1/`. One new patch (0281); `src/` and `include/` are unchanged.
 
+- **Film grain, mipmaps at first use (22 Dec 2026, branch `shield-grain-mips`, no new patch):** bit 7 of the mask of
+  `re4_core_set_potato` leaves the game's film grain out (`runtime/potato.cpp`, menu "Film grain"); `RE4_GX_MIPS_NOW=1` on
+  the Shield makes a texture's mipmaps before its first use. Checked on the tablet (`port/docs/shield-k1/findings.md`
+  section 27); the runtime test `film grain` was only checked for syntax, not run.
 - **New build rule:** `port/whole/CMakeLists.txt` builds the `armeabi-v7a` core with `-mfpu=neon-vfpv4`, so that the
   `fmaf` calls of patches 0020/0021 run in hardware (`-ffp-contract=off` stays). This build no longer runs
   on Cortex-A8/A9.

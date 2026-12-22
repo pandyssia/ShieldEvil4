@@ -430,3 +430,47 @@ stay. A play report therefore has no performance figures unless the switch was s
 After a change to the shaders' text the preparation (`re4-gx-warm`, 11,287 entries) makes all programs anew: not finished after
 7.5 minutes in the title's demo movies. It keeps what it has made and goes on at the next start; it is done when the log says
 `GX programs made ahead on a thread of its own`. Plan for it before a play test, on a charger.
+
+## 27. Film grain, mipmaps at first use, small draws (`measured-K1`, 2026-12-22, branch `shield-grain-mips`)
+
+**Film grain.** The game's own noise is effect type 04 (`src/game/esp04.cpp`), a sheet of tiles over the whole picture that
+jumps to a random place every frame. Section 20's "no grain pass in the game" was wrong. The lead came from the RE4 VR
+project, which hides all of type 04; here only sheets with a random jump count, as type 04 can also be rain or dust.
+- Menu: Display > Effects > "Film grain", on by default. Bit 7 of the Potato mask (`runtime/potato.cpp`), no new patch.
+  Only the drawing is skipped, so the game's random numbers stay the same.
+- A log line names each kind of sheet once (`screen sheet: ...`). Seen: r11b (jump 110 x 110) and r108 (100 x 110), both
+  grain. The rain in r11b is not type 04. No sheet without a jump has been seen yet.
+- r108, standing still, off / on / off, four pictures each: the ground's brightness 22.27 / 22.47 / 22.27 of 255. So the
+  switch works, but the grain is very faint there. Whether it is the grain the owner sees is **open**.
+- Not measured: its GPU time.
+
+**Mipmaps at first use** (`RE4_GX_MIPS_NOW=1`, set for `shieldtablet`; `GxCore::MipsAtOnce`). The GPU makes the levels
+(`glGenerateMipmap`) before a texture is first drawn; cut-outs (foliage, hair) are made on the render thread, their coverage
+kept as before. Nothing is swapped in later. Lake benchmark, one run each way (1080p output, 3x, no MSAA, no upscaler):
+
+| Picture | Swapped in later: mipmap time, whole picture | At first use |
+|---|---|---|
+| first of the room (112 textures) | 0 ms, 115 ms | 50.5 ms, 129 ms |
+| third (10 textures) | 15.9 ms, 75 ms | 1.9 ms, 62 ms |
+| the next ones with new textures | 3.7-11.3 ms | 0.5-2.4 ms |
+
+Pictures a second the same within the runs' spread (26.7-27.9). One run each; the village and foliage by eye not checked.
+
+**Small and distant draws** (`RE4_GX_DRAW_SIZE=1`; the box a draw's vertices fill, pixels of the game's 640 x 448). The
+lake's view turns; averages of two halves of the turn, 3D draws only:
+
+| | Heavier half | Lighter half |
+|---|---|---|
+| Draws, vertices a picture | 731, 117,000 | 704, 94,000 |
+| Beside the picture (seen by nobody) | 114 (16 %) | 128 (18 %) |
+| On it, up to 64 px (8 x 8) | 58 (8 %) | 67 (9 %) |
+| On it, 65 to 256 px (16 x 16) | 73 (10 %) | 84 (12 %) |
+
+- Skipping what is beside the picture changes nothing on it and saves about as many draws as every one up to 256 px.
+- "Beside" is a lower bound: a draw that reaches behind the camera counts as large, even if all of it is behind.
+- These draws hold few vertices (beside: about 4 % and 2 %), so the gain is in draw calls on the render thread, not in the
+  GPU's time, which limits this view. No time was measured; the village fight, limited by the render thread, was not counted.
+
+**Tablet traps:** in Console Mode without HDMI a system dialog comes up again and again, and a blind `input tap` can hit
+"Exit Console Mode". Look for the button with `uiautomator dump` before every tap. With the menu's error log off, the lines
+are only in `logcat`.
