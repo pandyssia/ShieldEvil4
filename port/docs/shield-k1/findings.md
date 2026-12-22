@@ -483,7 +483,7 @@ It mostly stops at the first vertex. Not with real-time shadows or in-between pi
 - Lake (r11b): 270-380 of about 740 draws a picture, 8-10 thousand vertices. Section 27's 16-18 % did not count those behind
   the camera.
 - `RE4_GX_CULL=2` (drawn all the same, the GPU asked for each whether a pixel passed): 0 of 420,226 draws in the lake, 0 of
-  143,309 in r108. The check works: with the border 200 px too far in (`=3`) 27-45 % showed a pixel.
+  143,309 in r108. The check works: with the border 200 px too far in (`=3`) 33-45 % showed a pixel.
 - Lake, two runs each way, in turn, processor time of the render thread a picture: 26.6 and 26.8 ms drawn, **24.0 and 24.4 ms
   left out**. Pictures a second the same: the GPU (33-34 ms) limits this view.
 
