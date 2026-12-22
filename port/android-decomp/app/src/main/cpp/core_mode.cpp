@@ -3547,7 +3547,7 @@ bool drawGx() {
           std::snprintf(present, sizeof(present), "%.2f ms", (s.presentMicros - gxWork.presentMicros) / 1000.0 / shownTimed);
         LOG("GX present: %u refreshes, GPU %s each; upscaler %u pictures, %u shown again", shown, present,
             s.upscalePasses - gxWork.upscalePasses, s.upscaleKept - gxWork.upscaleKept);
-        LOG("GX settings: r%03x, screen %dx%d, scale %sx, %d samples, anisotropy %.0f, mip bias %.2f, format %d, upscaler %d, "
+        LOG("GX menu settings: r%03x, screen %dx%d, scale %sx, %d samples, anisotropy %.0f, mip bias %.2f, format %d, upscaler %d, "
             "fxaa %d, sharpen %d, crt %d, dof %d, bloom %d, flares %d, shadows %d, smooth gradients %d, 60 FPS %d, vertex "
             "ring %d%s",
             static_cast<unsigned>(frame.room), width, height, ScaleName(gx->Halves()).c_str(), gx->Samples(),
