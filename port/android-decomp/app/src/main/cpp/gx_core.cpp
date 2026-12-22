@@ -553,6 +553,8 @@ ShaderKey GxCore::MakeKey(const Re4GxDraw &d) {
     k.centroid |= 4;
   if (psxOn && !(xfReg[0x26] & 1))
     k.centroid |= 2;  // PSone demake: the 3D draws only (ShaderKey::centroid bit 1)
+  else if (dither && !(xfReg[0x26] & 1) && api == GxApi::kGl)
+    k.centroid |= kKeyDither;
   k.layout = d.layout;
   k.numChans = xfReg[0x09] & 3;
   k.numTexGens = std::min(8u, xfReg[0x3F] & 15);
@@ -680,7 +682,7 @@ void GxCore::FillPixel(const ShaderKey &k) {
     // wide): sharper mip levels flickered as the camera moved (fine planks, the owner's report 03.11.2026)
     if (psxOn && !(xfReg[0x26] & 1))
       px.mapSize[i][2] += std::log2(static_cast<float>(std::max(halves, 2)));
-    px.mapSize[i][3] = i == 0 && dither ? 1.0f : 0.0f;  // (map 0's: the dither on, GxFragmentShader)
+    px.mapSize[i][3] = 0.0f;
   }
   for (int s = 0; s < 4; s++) {
     const std::uint32_t r = bp[0x25 + s / 2] >> ((s & 1) ? 8 : 0);
@@ -1582,11 +1584,7 @@ void GxCore::SetColour(int mode, int level) {
 }
 void GxCore::SetFogTint(int level) { this->fogTint = level < 0 ? 0 : level > 2 ? 2 : level; }
 
-void GxCore::SetDither(bool on) {
-  if (dither != on)
-    pxDirty = true;
-  dither = on;
-}
+void GxCore::SetDither(bool on) { this->dither = on; }
 void GxCore::SetFlares(bool on) { this->flaresOn = on; }
 void GxCore::SetFlareHalos(bool on) { this->flareHalos = on; }
 void GxCore::SetBloom(int level) { this->bloomLevel = level < 0 ? 0 : level > 2 ? 2 : level; }

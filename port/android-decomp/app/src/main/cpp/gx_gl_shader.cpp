@@ -554,20 +554,15 @@ std::string GxFragmentShader(const ShaderKey &k) {
               : "  ivec4 ras0 = ivec4(round(clamp(vColor0, 0.0, 1.0) * 255.0));\n";
   out += fast ? "  ivec4 ras1 = ivec4(clamp(vColor1, 0.0, 1.0) * 255.0);\n"
               : "  ivec4 ras1 = ivec4(round(clamp(vColor1, 0.0, 1.0) * 255.0));\n";
-  // "Smooth gradients" (GxCore::dither, mapSize[0].w): the shading, the stages' rounding and the fog of the 3D dithered.
-  // An ordered 4 x 4 pattern of the middles of sixteenths, 0.5 (plain rounding) with it off; whole values stay as they
-  // are. Not 2D (the HUD, menus, the movies' colour conversion) and not alpha (tests)
-  const bool dither = !k.orthographic && !psx && !fast;
+  // "Smooth gradients" (kKeyDither): the shading, the stages' rounding and the fog of the 3D dithered.
+  // An ordered 4 x 4 pattern of the middles of sixteenths; whole values stay as they are. Not 2D (the HUD, menus, the movies' colour conversion) and not alpha (tests)
+  const bool dither = (k.centroid & kKeyDither) && !k.orthographic && !psx && !fast;
   if (dither)
-    out += "  bool dithered = mapSize[0].w > 0.5;\n"
-           "  float ditherAt = 0.5;\n"
-           "  if (dithered) {\n"
-           "    ivec2 dp = ivec2(gl_FragCoord.xy) & 3;\n"
-           "    int dx = dp.x ^ dp.y;\n"
-           "    ditherAt = (float(((dx & 1) << 3) | ((dp.y & 1) << 2) | (dx & 2) | (dp.y >> 1)) + 0.5) / 16.0;\n"
-           "    ras0.rgb = ivec3(clamp(vColor0.rgb, 0.0, 1.0) * 255.0 + ditherAt);\n"
-           "    ras1.rgb = ivec3(clamp(vColor1.rgb, 0.0, 1.0) * 255.0 + ditherAt);\n"
-           "  }\n"
+    out += "  ivec2 dp = ivec2(gl_FragCoord.xy) & 3;\n"
+           "  int dx = dp.x ^ dp.y;\n"
+           "  float ditherAt = (float(((dx & 1) << 3) | ((dp.y & 1) << 2) | (dx & 2) | (dp.y >> 1)) + 0.5) / 16.0;\n"
+           "  ras0.rgb = ivec3(clamp(vColor0.rgb, 0.0, 1.0) * 255.0 + ditherAt);\n"
+           "  ras1.rgb = ivec3(clamp(vColor1.rgb, 0.0, 1.0) * 255.0 + ditherAt);\n"
            "  int tevBias = int(ditherAt * 256.0);\n";
   for (unsigned i = 0; i < k.numTexGens; i++)
     Add(out,
@@ -788,8 +783,8 @@ std::string GxFragmentShader(const ShaderKey &k) {
              "                 fogParam[1].w * smoothstep(0.2, 0.85, fog));\n"
              "  }\n";
       if (dither)
-        out += "  if (dithered) prev.rgb = ivec3(mix(vec3(prev.rgb), round(fogCol), fog) + ditherAt);\n  else\n";
-      if (gTevMath.load() == kTevMathShift || gTevMath.load() == kTevMathBroken16)
+        out += "  prev.rgb = ivec3(mix(vec3(prev.rgb), round(fogCol), fog) + ditherAt);\n";
+      else if (gTevMath.load() == kTevMathShift || gTevMath.load() == kTevMathBroken16)
         out += "  prev.rgb = (prev.rgb * (256 - ifog) + ivec3(round(fogCol)) * ifog) >> 8;\n";
       else // the same numbers without prev * 256 (SetTevMath)
         out += "  prev.rgb += ((ivec3(round(fogCol)) - prev.rgb) * ifog) >> 8;\n";

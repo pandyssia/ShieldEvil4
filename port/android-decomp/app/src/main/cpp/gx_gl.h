@@ -370,8 +370,8 @@ public:
   // fog shader has it (a uniform, no shaders of its own): switching costs nothing.
   void SetFogTint(int level);
   // "Smooth gradients": where the 3D's shading and fog are rounded to 8 bits, a 4 x 4 ordered dither instead of the same
-  // rounding everywhere (bands become a fine, even grain). Flat 2D, movies and alpha never. A uniform, no shaders of
-  // its own. Takes effect with the next draws; not in the PSone demake, which has its own dither.
+  // rounding everywhere (bands become a fine, even grain). Flat 2D, movies and alpha never. Programs of its own (kKeyDither): off, the
+  // shaders are the ones without it. OpenGL ES only. Takes effect with the next draws; not in the PSone demake, which has its own dither.
   void SetDither(bool on);
   // Lens flares (wish of the project owner, 04.11.2026; off by default): a small, faint glow and streak around
   // what the game draws as light (additive 3D effects: flames, candles, lamp glows), drawn after the scene's
@@ -535,6 +535,7 @@ struct GxWarmResult {
   unsigned had = 0;     // with a binary for this driver already
   unsigned failed = 0;
   unsigned stale = 0;   // old files removed (other sources or driver)
+  bool known = false;   // an earlier start went through the same list for the same sources and driver: nothing done
   double ms = 0.0;
 };
 

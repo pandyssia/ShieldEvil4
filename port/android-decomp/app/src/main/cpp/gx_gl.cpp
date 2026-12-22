@@ -4424,14 +4424,15 @@ bool GlRenderer::Prewarm(double budgetMs) {
   }
   if (m.aheadNext >= m.ahead.size())
     return false;
-  const std::uint32_t centroid = m.options.centroid && m.samples > 1 ? (m.options.softAlpha ? 5 : 1) : 0;
+  const std::uint32_t base = m.options.centroid && m.samples > 1 ? (m.options.softAlpha ? 5 : 1) : 0;
   while (m.aheadNext < m.ahead.size() && !(made && ms >= budgetMs)) {
     GlRenderer::AheadKey &a = m.ahead[m.aheadNext];
+    const std::uint32_t centroid = base | (m.dither && !m.psxOn && !a.key.orthographic ? kKeyDither : 0);
     if (a.listed)
       a.key.centroid = centroid;  // the list holds each program once, for every MSAA setting
     // another MSAA setting's program, the PSone demake's (bit 1) while it is off, or drawn already (until 0.99.5 the
     // whole field against bit 0: with the PSone demake on its programs were never made ahead)
-    if ((a.key.centroid & 5) != centroid || ((a.key.centroid & 2) && !m.psxOn) || m.programs.count(a.key)) {
+    if ((a.key.centroid & (5 | kKeyDither)) != centroid || ((a.key.centroid & 2) && !m.psxOn) || m.programs.count(a.key)) {
       m.aheadNext++;
       continue;
     }
@@ -4483,11 +4484,34 @@ GxWarmResult WarmProgramCache(const std::string &cache, const std::string &list,
   gWarming++;
   const auto start = std::chrono::steady_clock::now();
   const std::string tag = DriverTag();
-  // the device's own keys (each with the stem it was kept under) and the app's list
-  std::vector<std::pair<ShaderKey, std::string>> work = CacheKeys(cache);
   std::vector<ShaderKey> listed;
   if (!list.empty())
     ReadKeyList(list, &listed);
+  // Gone through before, for this driver, list and setting, with the shaders written as now (64 keys across the list
+  // stand for all; a program they miss is made at its first draw)? Looking at each of the 11,287 again took 35 s of a
+  // processor core at every start on the Shield Tablet, with nothing to link.
+  std::uint64_t mark = Fnv(tag.data(), tag.size());
+  if (!listed.empty())
+    mark = Fnv(listed.data(), listed.size() * sizeof(ShaderKey), mark);
+  for (std::size_t i = 0; i < listed.size(); i += std::max<std::size_t>(1, listed.size() / 64)) {
+    ShaderKey k = listed[i];
+    k.centroid = centroid & (k.orthographic ? ~kKeyDither : ~0u);
+    const std::string vs = GxVertexShader(k), fs = GxFragmentShader(k);
+    mark = Fnv(fs.data(), fs.size(), Fnv(vs.data(), vs.size(), mark));
+  }
+  const std::string markPath = cache + "/ahead-" + std::to_string(centroid) + ".done";
+  if (FILE *f = std::fopen(markPath.c_str(), "rb")) {
+    std::uint64_t was = 0;
+    r.known = std::fread(&was, sizeof(was), 1, f) == 1 && was == mark && !listed.empty();
+    std::fclose(f);
+  }
+  if (r.known) {
+    r.ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
+    gWarming--;
+    return r;
+  }
+  // the device's own keys (each with the stem it was kept under) and the app's list
+  std::vector<std::pair<ShaderKey, std::string>> work = CacheKeys(cache);
   for (const ShaderKey &k : listed)
     work.emplace_back(k, std::string());
   std::unordered_set<ShaderKey, KeyHash, KeyEqual> done;
@@ -4502,8 +4526,8 @@ GxWarmResult WarmProgramCache(const std::string &cache, const std::string &list,
     ShaderKey &k = w.first;
     const bool fromList = w.second.empty();
     if (fromList)
-      k.centroid = centroid;
-    if (k.centroid != centroid)
+      k.centroid = centroid & (k.orthographic ? ~kKeyDither : ~0u);
+    if (k.centroid != (centroid & (k.orthographic ? ~kKeyDither : ~0u)))
       continue;  // another MSAA setting's program: left as it is
     const std::string vs = GxVertexShader(k), fs = GxFragmentShader(k);
     std::uint64_t check = 0;
@@ -4532,6 +4556,12 @@ GxWarmResult WarmProgramCache(const std::string &cache, const std::string &list,
       std::remove((w.second + ".bin").c_str());
       std::remove((w.second + ".key").c_str());
       r.stale++;
+    }
+  }
+  if (!(stop && stop->load())) {
+    if (FILE *f = std::fopen(markPath.c_str(), "wb")) {
+      std::fwrite(&mark, sizeof(mark), 1, f);
+      std::fclose(f);
     }
   }
   r.ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
