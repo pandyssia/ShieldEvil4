@@ -1,5 +1,7 @@
 # Project: Resident Evil 4 (GameCube debug build G4BE08) → Android
 
+if using adb to control tablet, turn screen off if not testing, turn screen on before running tests.
+
 ## Working together
 
 - All project work is in English: chat replies, documentation, code comments and commit
