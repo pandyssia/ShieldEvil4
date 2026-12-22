@@ -3,50 +3,50 @@
 Diese Datei ist das Gedächtnis zwischen den Sitzungen. Jede Sitzung liest sie
 zuerst und aktualisiert sie am Ende (siehe `CLAUDE.md`).
 
-## Shield-Tablet-Fork: Änderungen am Port (Stand 14.12.2026, Branch `master`)
+## Shield Tablet fork: changes to the port (as of 14 Dec 2026, branch `master`)
 
-Fork `pandyssia/ShieldEvil4` für das NVIDIA Shield Tablet (Tegra K1, 32 bit, Android 7.0). Messwerte und
-Plan: `port/docs/shield-k1/` (englisch). Ein neuer Patch (0281); `src/` und `include/` sind unverändert.
+Fork `pandyssia/ShieldEvil4` for the NVIDIA Shield Tablet (Tegra K1, 32 bit, Android 7.0). Measurements and
+plan: `port/docs/shield-k1/`. One new patch (0281); `src/` and `include/` are unchanged.
 
-- **Neue Bau-Regel:** `port/whole/CMakeLists.txt` baut den `armeabi-v7a`-Kern mit `-mfpu=neon-vfpv4`, damit die
-  `fmaf`-Aufrufe der Patches 0020/0021 in Hardware laufen (`-ffp-contract=off` bleibt). Dieser Build läuft nicht
-  mehr auf Cortex-A8/A9.
-- **Android 7 (API < 26):** `CoreAudio` setzt eine Positions-Benachrichtigung, sonst dreht der Ton-Thread der
-  32-bit-App in einer Endlosschleife (etwa ein ganzer Kern).
-- **Shield Tablet (`Build.DEVICE` = `shieldtablet`):** Vertex-Ring und zwei Vertex-Hilfsthreads als Voreinstellung.
-- **Testschalter `RE4_GX_REUSE`** (`gx_decode.cpp`; 1 = umgewandelte Display-Listen wiederverwenden, 2 = prüfen):
-  aus, weil ohne Gewinn.
-- **Protokollzeile „GX vertex ring: … copied in …“** (`gx_gl.cpp`): Größe und Dauer der Ring-Kopie alle 600 Bilder.
-- **APK-Bau mit GitHub Actions:** `.github/workflows/android.yml`.
-- **Befehlseingang der GX-Schicht** (`gx_fifo.cpp` `put`, `gx_decode.cpp` `feed`/`drain`): ein fester Puffer; ein
-  Schreibzugriff, der keinen Befehl abschließt, landet direkt darin (vorher `feed` und `std::vector::insert` je
-  Zugriff). Dekodiert wird zum selben Zeitpunkt wie bisher. Display-Listen aufnehmen (`toMemory`): ganzer Zugriff
-  auf einmal statt Byte für Byte.
-- **GX-Schicht auf eigenem Thread** (`RE4_GX_GPTHREAD=1`; auf dem Shield Tablet voreingestellt, sonst aus;
-  `gx_decode.cpp`, Entwurf `port/docs/shield-k1/gp-thread-design.md`). Neuer Patch **0281** (`GXWaitDrawDone`
-  wartet, bis die Schicht das Bildende erreicht hat). Auf dem Tablet gemessen: etwa 8–9 ms je Spielbild frei
-  (`port/docs/shield-k1/findings.md` Abschnitt 18). Offen vor anderen Geräten: die Kern-Zuordnung berücksichtigt
-  den neuen Thread nicht, und `coreCpuUs` (Benchmark) misst dann ihn statt den Spiel-Thread.
-- **Stand 16.12.2026, in `master` (auf dem Tablet gespielt, ohne gemeldete Fehler; keine Zeiten gemessen):** Upstream 1.3.5 eingemischt;
-  `slow:`-Zeile im Fehlerprotokoll (`slow_log.h`); Mipmaps der Spieltexturen auf eigenem Thread
-  (`mip_worker.h`); Menü: „Distance sharpness“, „Smooth cutout edges“, Hilfetexte, ohne „GameCube look“;
-  keine Update-Prüfung, Links auf den Fork.
-- **NEON und Schleifen (16.12.2026):** Texturen dekodieren (`gx_texture.cpp`), ein Skinning-Vertex
-  (`include/skin_loop.h`, über Patch 0021), Ton mischen (`runtime/dsp_mix.h`), Inhalts-Hash
-  (`runtime/gx_hash.h`). Jeweils im GitHub-Build geprüft (`tools/test_gx_texture.cpp`,
-  `port/whole/tests/neon_test.cpp` auf emuliertem ARM); Geschwindigkeit auf dem Tablet nicht gemessen.
-- **Release „ShieldEvil4“ 1.0.0 (17.12.2026):** der Fork heißt nicht mehr CubeEvil4 (Zusatzbedingung c in
-  `port/LICENSE`); App-Name, Titel und Hinweis „modified by pandyssia · CubeEvil4 by Andiweli“ in allen Sprachen,
-  versionCode 150. App-ID, Datenordner und Dateiformate unverändert.
-- **Menü (17.12.2026):** die Renderer-Auswahl und die Vulkan-Optionen sind aus dem Menü entfernt, die App nutzt
-  immer OpenGL ES (der Vulkan-Code bleibt im Projekt); jede Reihe hat einen ?-Knopf (Y am Controller), der die Erklärungen ihrer Optionen darunter aufklappt, eine zur Zeit.
-- **Messung (14.12.2026):** die GX-Schicht oberhalb des Befehlelesens kostete den Spiel-Thread in der langsamen
-  r100-Ansicht 9–11 ms je Bild; deshalb der eigene Thread. Die Messschalter liegen nur in den Testbranches
-  `shield-gx-null-test`, `shield-gx-putpath` und `shield-gp-thread`.
+- **New build rule:** `port/whole/CMakeLists.txt` builds the `armeabi-v7a` core with `-mfpu=neon-vfpv4`, so that the
+  `fmaf` calls of patches 0020/0021 run in hardware (`-ffp-contract=off` stays). This build no longer runs
+  on Cortex-A8/A9.
+- **Android 7 (API < 26):** `CoreAudio` sets a position notification; otherwise the sound thread of the
+  32-bit app spins in an endless loop (about one whole CPU core).
+- **Shield Tablet (`Build.DEVICE` = `shieldtablet`):** vertex ring and two vertex helper threads by default.
+- **Test switch `RE4_GX_REUSE`** (`gx_decode.cpp`; 1 = reuse converted display lists, 2 = verify):
+  off, because it brought no gain.
+- **Log line "GX vertex ring: … copied in …"** (`gx_gl.cpp`): size and duration of the ring copy every 600 frames.
+- **APK build with GitHub Actions:** `.github/workflows/android.yml`.
+- **Command input of the GX layer** (`gx_fifo.cpp` `put`, `gx_decode.cpp` `feed`/`drain`): one fixed buffer; a
+  write that does not complete a command goes straight into it (previously `feed` and `std::vector::insert` per
+  write). Decoding happens at the same point in time as before. Recording display lists (`toMemory`): the whole
+  write at once instead of byte by byte.
+- **GX layer on its own thread** (`RE4_GX_GPTHREAD=1`; on by default on the Shield Tablet, otherwise off;
+  `gx_decode.cpp`, design in `port/docs/shield-k1/gp-thread-design.md`). New patch **0281** (`GXWaitDrawDone`
+  waits until the layer has reached the end of the frame). Measured on the tablet: about 8–9 ms freed per game frame
+  (`port/docs/shield-k1/findings.md` section 18). Open before using it on other devices: the CPU core assignment does
+  not take the new thread into account, and `coreCpuUs` (benchmark) then measures that thread instead of the game thread.
+- **As of 16 Dec 2026, in `master` (played on the tablet, no bugs reported; no timings measured):** upstream 1.3.5 merged;
+  `slow:` line in the error log (`slow_log.h`); mipmaps of the game textures on their own thread
+  (`mip_worker.h`); menu: "Distance sharpness", "Smooth cutout edges", help texts, without "GameCube look";
+  no update check, links point to the fork.
+- **NEON and loops (16 Dec 2026):** decoding textures (`gx_texture.cpp`), one skinning vertex
+  (`include/skin_loop.h`, via patch 0021), mixing sound (`runtime/dsp_mix.h`), content hash
+  (`runtime/gx_hash.h`). Each checked in the GitHub build (`tools/test_gx_texture.cpp`,
+  `port/whole/tests/neon_test.cpp` on emulated ARM); speed on the tablet not measured.
+- **Release "ShieldEvil4" 1.0.0 (17 Dec 2026):** the fork is no longer called CubeEvil4 (additional condition c in
+  `port/LICENSE`); app name, title and the notice "modified by pandyssia · CubeEvil4 by Andiweli" in all languages,
+  versionCode 150. App ID, data folder and file formats unchanged.
+- **Menu (17 Dec 2026):** the renderer selection and the Vulkan options are removed from the menu, the app always
+  uses OpenGL ES (the Vulkan code stays in the project); every row has a ? button (Y on the controller) that opens the explanations of its options below it, one at a time.
+- **Measurement (14 Dec 2026):** the GX layer above command reading cost the game thread 9–11 ms per frame in the slow
+  r100 view; hence the separate thread. The measuring switches exist only in the test branches
+  `shield-gx-null-test`, `shield-gx-putpath` and `shield-gp-thread`.
 
-Getestet auf einem Shield Tablet in ruhigen Ansichten von r100, etwas Spiel dort und im Benchmark der App (r11b).
-Der Stand mit dauerhaft eingeschaltetem Thread (`c3bdd469`) ist auf dem Tablet noch nicht gelaufen. Nicht getestet:
-belebte Szenen, lange Spielzeit, andere Geräte.
+Tested on a Shield Tablet in quiet views of r100, some play there and in the app's benchmark (r11b).
+The state with the thread permanently switched on (`c3bdd469`) has not yet run on the tablet. Not tested:
+busy scenes, long play sessions, other devices.
 
 ## Version 1.1.0 (in Arbeit, Branch `workthread`, Basis b37a9cf4 = Release 1.0.0, Tag 1.0.0; versionCode 124)
 
