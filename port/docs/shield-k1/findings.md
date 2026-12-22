@@ -280,3 +280,33 @@ Lessons:
 Left alone: vertex conversion (already one routine per format, on helper threads), `sqrt` (the system library), matrix math (denormals could change results).
 
 Open: profile on the tablet; try profile-guided optimisation (`RE4_PGO` in `port/whole/CMakeLists.txt`, not used by the GitHub build) and Cortex-A15 tuning.
+
+## 22. Tuning session: upscaler, dither, prepared shaders (`measured-K1`, 2026-12-22, branch `shield-tuning`)
+
+Save in r102 (265 draws), 720p output, 4x anisotropic, tablet cool (32-34 °C battery), profile build, `RE4_GX_WARM=0`.
+`RE4_GPU_BENCH` steps of one run, 10 s each. All held 30 pictures a second.
+
+| Step | Scale, MSAA | Upscaler | Smooth gradients | GPU per picture | Present, each |
+|---|---|---|---|---|---|
+| 1, 3 | 2x, 4x | FSR | off | 22.5, 22.6 ms | 2.3-2.4 ms |
+| 2, 4 | 2x, 4x | FSR | on | 23.3, 23.3 ms | 2.4 ms |
+| 5 | 2x, 4x | off | off | 21.6 ms | 0.4 ms |
+| 6 | 2x, 4x | SGSR | off | 21.7 ms | 1.4 ms |
+| 7 | 2x, 2x | FSR | off | 20.5 ms | 3.3 ms |
+| 8 | 2x, off | FSR | off | 15.4 ms | 3.5 ms |
+| 9 | 1.5x, 4x | FSR | off | 14.3 ms | 3.7 ms |
+
+- Steps 1-4 ran while the steady 30 rested (a loading hitch sets it aside for 60 s): 45-47 presents a second. Steps 5-9:
+  30. Compare within each group only. Present times also move with the GPU clock.
+- **Prepared shaders** (`re4-gx-warm`): went through 11,287 entries at every start, 35 s with nothing to link; after an
+  install 81 % of a core for longer. Now a mark (`ahead-N.done` in the shader cache) ends it when list, driver and shaders
+  are the ones of an earlier complete run.
+- **Processor** (simpleperf, 12 s, preparation off): 1.3 of 4 cores. Render thread 0.50 core (a quarter of it `memcpy`),
+  two vertex helpers 0.29 (a third of it the intended 0.3 ms wait before sleeping), game 0.24, GX layer 0.23 (a third
+  `contentHash`). No obvious waste left in this quiet scene; the village fight (section 19) was not measured again.
+- **Heat:** the same scene took 25 ms of GPU time warm. Separate runs are not comparable; use bench steps.
+- **Banding on Leon's black shirt:** rounding of the light to 256 steps before the texture multiplies it, not the texture.
+  "Smooth gradients" removes it (screenshots compared). Colour patches from texture compression (brown jacket) stay.
+- **Upscaler:** drawn once per game picture, repeats show the kept one (300 made, 62 shown again).
+- **Combinations seen on the tablet, 0 shader errors:** CRT + FSR (upscaler off, as intended), PSone look + SGSR, and
+  sharpen + colour + FSR + smooth gradients across scale changes 2x/1.5x/2x. Not tried: FXAA, Dynamic resolution itself.
