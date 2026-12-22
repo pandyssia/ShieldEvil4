@@ -343,3 +343,21 @@ Started with `RE4_TEST_BENCH=title+60:20`; do not press Start there, it opens OP
 - Left: `captureModel` fills the old model bridge (about 0.5 ms a picture on the game thread, which has time to spare).
 - **Thumb-2:** the 32-bit build already is (99 % of the functions of the three main libraries). An ARM-mode build and
   `-mcpu=cortex-a15` were not tried.
+
+## 24. Compressed game textures: tried, not worth it (`measured-K1`, 2026-12-22, branch `shield-dxt-test`, not merged)
+
+The game's CMPR textures (opaque ones, two thirds of the texels counted) as DXT1 instead of unpacked RGBA8. View of r11b
+standing still behind the OPTIONS screen (689 draws), 2x, 4x MSAA, FSR; steps of one run, repeats within 0.1 ms.
+
+| Textures | GPU per picture | Pictures a second |
+|---|---|---|
+| RGBA8 as now | 31.9, 31.9 ms | 28.4 |
+| CMPR as DXT1 | 31.4, 31.4 ms | 28.7-28.8 |
+| Every texture from its smallest mip levels (the most any texture format could save) | 30.1 ms | 29.9 |
+
+- 0.5 ms (1.6 %) gained; reading textures costs at most about 1.8 ms. Anisotropy 4x against off showed no difference
+  beyond the turning view's own 2 ms.
+- Making the DXT1 levels took about 5 ms a texture on the render thread (it would have to go to the mip thread).
+- Not judged: the look. The test compressed level 0 anew instead of repacking the game's own blocks.
+- The GPU's time is mostly in writing pixels and in shader work: from section 23, 4x MSAA about 13 ms, and about 7 ms
+  that do not grow with the pixels (estimated from 1x against 2x; clocks may differ).
