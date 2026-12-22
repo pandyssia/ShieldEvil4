@@ -651,7 +651,7 @@ void chunkBoundary(u32 xfb, u32 width, u32 height)
             char use[160];
             gCoreUse.Describe(use, sizeof(use));
             const long long idle = re4_idle_ns();
-            re4_log("GX core: 600 chunks, %.1f ms each, of it %.1f ms waiting for the renderer, %.1f ms idle, "
+            if (re4_periodic_log()) re4_log("GX core: 600 chunks, %.1f ms each, of it %.1f ms waiting for the renderer, %.1f ms idle, "
                     "%.0f KB FIFO, %.0f KB display lists, %.0f vertices; %s; vertices: %.0f batches in %.1f ms on "
                     "%d more threads (with the core thread's share), %.0f draws at once",
                     gFrameMs / 600.0, gWaitMs / 600.0, (idle - gIdleAt) / 1e6 / 600.0, gFifoBytes / 1024.0 / 600.0,

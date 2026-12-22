@@ -723,7 +723,7 @@ struct GlRenderer final : GxCore {
     ringCopyMs += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - copyStart).count();
     ringCopyBytes += static_cast<double>(chunk.vertexBytes + own + moved);
     if (++ringCopies == 600) {
-      GXLOG("GX vertex ring: %.0f KB a chunk copied in %.1f ms (%.0f KB of them vertices in the last)",
+      if (timing) GXLOG("GX vertex ring: %.0f KB a chunk copied in %.1f ms (%.0f KB of them vertices in the last)",
             ringCopyBytes / 600 / 1024, ringCopyMs / 600, chunk.vertexBytes / 1024.0);
       if (ringCycle) {
         const auto rate = [this](int w) { return ringWayMs[w] > 0 ? ringWayMb[w] / ringWayMs[w] : 0.0; };

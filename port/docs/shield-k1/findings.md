@@ -421,8 +421,12 @@ indirect-texture version gave the lake nothing extra, and it is not known whethe
 
 ## 26. Performance log and timing off in play (2026-12-22)
 
-The lines every few seconds (`GX: n chunks`, `GX work`, `GX present`, `GX menu settings`, `GX render thread`, `GX long run`,
+The lines every few seconds (`GX: n chunks`, `GX work`, `GX present`, `GX menu settings`, `GX render thread`, `GX long run`, `GX vertex ring: n KB`, `GX core: 600 chunks`,
 `frame:`, `audio: n blocks`) and the timing only they need (GPU timer queries, the render thread's split) are off by default.
 `RE4_GX_STATS=1` or a `RE4_GPU_BENCH` turns on the app's lines; the core's `frame:` and `audio:` lines need
 `RE4_GX_STATS=1`. `test-core-app.ps1` sets it. The GPU timer still runs for Dynamic resolution and the in-game benchmark, which steer by it. Errors, warnings and one-time lines
 stay. A play report therefore has no performance figures unless the switch was set.
+
+After a change to the shaders' text the preparation (`re4-gx-warm`, 11,287 entries) makes all programs anew: not finished after
+7.5 minutes in the title's demo movies. It keeps what it has made and goes on at the next start; it is done when the log says
+`GX programs made ahead on a thread of its own`. Plan for it before a play test, on a charger.
