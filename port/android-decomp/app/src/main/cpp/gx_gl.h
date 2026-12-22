@@ -149,6 +149,8 @@ struct GxStats {
   unsigned presents = 0;
   unsigned long long presentMicros = 0;
   unsigned presentTimed = 0;
+  // the upscaler (SetUpscaler): pictures enlarged, and refreshes that showed the enlarged one again (GL)
+  unsigned upscalePasses = 0, upscaleKept = 0;
   // how far the GPU is behind, without its timer: a fence after every chunk; after the next
   // chunk the fences it has not reached are chunks it still works on. Summed over the checks,
   // and how many checks found 0, 1, ... 8 behind (8: kFences of gx_gl.cpp, or more)
@@ -367,6 +369,10 @@ public:
   // (1.3.0) Blood Mist, the game's fog turned blood red: 0 off, 1 light, 2 strong (GxCore::fogTint). Every
   // fog shader has it (a uniform, no shaders of its own): switching costs nothing.
   void SetFogTint(int level);
+  // "Smooth gradients": where the 3D's shading and fog are rounded to 8 bits, a 4 x 4 ordered dither instead of the same
+  // rounding everywhere (bands become a fine, even grain). Flat 2D, movies and alpha never. A uniform, no shaders of
+  // its own. Takes effect with the next draws; not in the PSone demake, which has its own dither.
+  void SetDither(bool on);
   // Lens flares (wish of the project owner, 04.11.2026; off by default): a small, faint glow and streak around
   // what the game draws as light (additive 3D effects: flames, candles, lamp glows), drawn after the scene's
   // last 3D draw (under the HUD), only where the source is not hidden in the EFB depth, faded in and out over

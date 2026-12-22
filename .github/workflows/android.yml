@@ -22,12 +22,16 @@ on:
         type: choice
         options: [armeabi-v7a, all]
         default: armeabi-v7a
+      profile:
+        description: "Debuggable, for simpleperf on the tablet (not for players)"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
 concurrency:
-  group: android-${{ github.ref }}
+  group: android-${{ github.ref }}-${{ inputs.profile || false }}
   cancel-in-progress: true
 
 env:
@@ -71,7 +75,7 @@ jobs:
 
       - name: Build the APK
         working-directory: port/android-decomp
-        run: bash ./gradlew --no-daemon :app:assembleCoreRelease
+        run: bash ./gradlew --no-daemon :app:assembleCoreRelease ${{ inputs.profile && '-Pre4.profile' || '' }}
 
       # the file testers get: ShieldEvil4-<versionName>.apk
       - name: Name the APK
@@ -79,7 +83,7 @@ jobs:
         run: |
           version=$(sed -n "s/^ *versionName '\(.*\)'/\1/p" ../../../../../build.gradle)
           test -n "$version"
-          mv app-core-release-unsigned.apk "ShieldEvil4-$version.apk"
+          mv app-core-release-unsigned.apk "ShieldEvil4-$version${{ inputs.profile && '-profile' || '' }}.apk"
 
       # Gradle leaves a release APK unsigned
       - name: Sign the APK

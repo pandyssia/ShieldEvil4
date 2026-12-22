@@ -1834,18 +1834,41 @@ struct GlRenderer final : GxCore {
   // The picture shown (`src`, the XFB's size; the rows r0 + r1 of it) at the box's size w x h through the upscaler:
   // the texture to show 1:1 (rows 0..1), 0 for the plain stretch (off, not larger, no shader). The caller's
   // framebuffer and viewport are its own again afterwards.
+  // Present runs once a display refresh, the game makes a picture every second one (30 a second): the same picture for
+  // the same box is not made again.
+  struct UpscaledPicture {
+    std::uint64_t serial;
+    GLuint src;
+    int kind, w, h;
+    float r0, r1;
+    bool operator==(const UpscaledPicture &o) const {
+      return serial == o.serial && src == o.src && kind == o.kind && w == o.w && h == o.h && r0 == o.r0 && r1 == o.r1;
+    }
+  };
+  std::uint64_t pictureSerial = 0;  // another picture to show: a display copy, a new scale
+  int effectsW = 0, effectsH = 0;   // the size of the last display copy, and of its filters' pictures
+  UpscaledPicture upDone{};         // what upMade holds
+  GLuint upMade = 0;                // the texture of upTex shown last (0: none)
   GLuint Upscale(GLuint src, float r0, float r1, int w, int h) {
     if (upscaler == kUpscaleOff || !src || w < 16 || h < 16 || xfbWidth < 16 || xfbHeight < 16)
       return 0;
     // the shown picture's texels: xfbWidth / xfbHeight are GameCube pixels, the texture is at the scale (DisplayTarget;
     // 1.1.0, a user's Mali-G57 with OpenGL ES: the GameCube's size here made SGSR and FSR sample the wrong texels, a
-    // coarse, noisy picture, and run where nothing was to be enlarged, as with Display resolution 720p)
-    const float texW = static_cast<float>(Hi(static_cast<int>(xfbWidth))),
-                texH = static_cast<float>(Hi(static_cast<int>(xfbHeight)));
+    // coarse, noisy picture, and run where nothing was to be enlarged, as with Display resolution 720p). A filter's
+    // picture (FXAA, Sharpen, ...) keeps the size it was made at when Dynamic changes the scale (RescaleHalves), until
+    // the next display copy
+    const bool plain = src == xfbTex || !effectsW || !effectsH;
+    const float texW = static_cast<float>(plain ? Hi(static_cast<int>(xfbWidth)) : effectsW),
+                texH = static_cast<float>(plain ? Hi(static_cast<int>(xfbHeight)) : effectsH);
     const float inW = texW, inH = r1 * texH;
     if (static_cast<float>(w) <= inW * 1.02f && static_cast<float>(h) <= inH * 1.02f)
       return 0;  // not larger: the plain (shrinking) stretch
     const bool fsr = upscaler == kUpscaleFsr;
+    const UpscaledPicture want{pictureSerial, src, upscaler, w, h, r0, r1};
+    if (upMade && want == upDone) {
+      stats.upscaleKept++;
+      return upMade;
+    }
     if (!UpscaleProgram(fsr ? 2 : 1) || (fsr && !UpscaleProgram(3)))
       return 0;
     GLint was = 0;
@@ -1904,7 +1927,9 @@ struct GlRenderer final : GxCore {
     }
     glBindVertexArray(0);
     BindFbo(static_cast<GLuint>(was));
-    upscalePasses++;
+    stats.upscalePasses++;
+    upDone = want;
+    upMade = out;
     return out;
   }
 
@@ -3632,6 +3657,9 @@ struct GlRenderer final : GxCore {
   }
   // after a display copy: FXAA, Sharpen, the PSone demake, the colour, the CRT's pictures (each when on)
   void DisplayEffects(int pw, int ph, int y, int h, int w) override {
+    pictureSerial++;
+    effectsW = pw;
+    effectsH = ph;
     Fxaa(pw, ph);
     Sharpen(pw, ph, y, h);
     Psx(pw, ph, w, h);
@@ -4180,6 +4208,7 @@ void GlRenderer::RescaleHalves(int halves) {
     return;
   const int old = m.halves;
   m.stats.rescales++;
+  m.pictureSerial++;
   // the MSAA buffers go (as Init found them: on the tiles or in own buffers)
   const bool wasTiled = m.tiledMsaa;
   if (m.tiledMsaa)

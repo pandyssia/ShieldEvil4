@@ -680,7 +680,7 @@ void GxCore::FillPixel(const ShaderKey &k) {
     // wide): sharper mip levels flickered as the camera moved (fine planks, the owner's report 03.11.2026)
     if (psxOn && !(xfReg[0x26] & 1))
       px.mapSize[i][2] += std::log2(static_cast<float>(std::max(halves, 2)));
-    px.mapSize[i][3] = 0.0f;
+    px.mapSize[i][3] = i == 0 && dither ? 1.0f : 0.0f;  // (map 0's: the dither on, GxFragmentShader)
   }
   for (int s = 0; s < 4; s++) {
     const std::uint32_t r = bp[0x25 + s / 2] >> ((s & 1) ? 8 : 0);
@@ -1581,6 +1581,12 @@ void GxCore::SetColour(int mode, int level) {
   this->colourStrength = level >= 2 ? 1.0f : 0.5f;
 }
 void GxCore::SetFogTint(int level) { this->fogTint = level < 0 ? 0 : level > 2 ? 2 : level; }
+
+void GxCore::SetDither(bool on) {
+  if (dither != on)
+    pxDirty = true;
+  dither = on;
+}
 void GxCore::SetFlares(bool on) { this->flaresOn = on; }
 void GxCore::SetFlareHalos(bool on) { this->flareHalos = on; }
 void GxCore::SetBloom(int level) { this->bloomLevel = level < 0 ? 0 : level > 2 ? 2 : level; }

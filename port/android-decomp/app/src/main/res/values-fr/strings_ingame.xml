@@ -18,6 +18,8 @@
     <string name="ingame_mip_sharpest">Maximale</string>
     <string name="ingame_soft_alpha">Bords découpés lissés</string>
     <string name="ingame_soft_alpha_help">Bords découpés lissés : avec MSAA, adoucit les bords des feuilles, clôtures et cheveux en ne couvrant qu’une partie de chaque pixel. Sans effet sans MSAA. Si des éléments disparaissent, désactivez-le.</string>
+    <string name="ingame_dither">Dégradés lissés</string>
+    <string name="ingame_dither_help">Dégradés lissés : un grain fin et régulier dans la lumière et le brouillard des scènes 3D au lieu de bandes de couleur visibles. Les menus et les vidéos restent tels quels ; les bandes propres à une texture demeurent. Sans effet avec le rendu PSone.</string>
     <string name="ingame_picture_help">Image : 4:3 (GC) est le cadre de la GameCube avec ses bandes noires ; 4:3 les retire ; 16:9 et Native affichent une image large (Native : à la forme de votre écran) ; Étirée étale l’image 4:3 sur l’écran.</string>
     <string name="ingame_resolution_help">Résolution : la finesse du rendu 3D du jeu. 1× est celle de la GameCube ; plus haut est plus net et sollicite plus la puce graphique. Dynamique l’ajuste seule pour garder la vitesse, dans les limites trouvées par le test de performance.</string>
     <string name="ingame_msaa_help">Anticrénelage MSAA : lisse les bords en escalier des objets 3D. 4× est plus lisse que 2× et sollicite plus la puce graphique.</string>
@@ -392,7 +394,7 @@
     <string name="ingame_filter">Filtres</string>
     <string name="ingame_filter_help">Les filtres changent l\'aspect de toute l\'image et peuvent être combinés.</string>
     <string name="ingame_sharpen">Netteté</string>
-    <string name="ingame_sharpen_help">Netteté redonne aux textures le détail que l’agrandissement de l’image adoucit (surtout dans les formats larges). Les vidéos restent telles quelles.</string>
+    <string name="ingame_sharpen_help">Netteté redonne aux textures le détail que l’agrandissement de l’image adoucit (surtout dans les formats larges). Les vidéos restent telles quelles. FSR accentue déjà la netteté : avec lui, le niveau le plus faible ou aucun suffit.</string>
     <string name="ingame_crt">CRT</string>
     <string name="ingame_crt_help">CRT : l\'image comme sur un vieux téléviseur à tube, avec des lignes, un écran bombé et une lueur douce. Les commandes tactiles et la mini-carte restent nettes.</string>
     <string name="ingame_colour">Couleur</string>

@@ -422,6 +422,8 @@ public final class CoreBridge {
   }
   /** Colour (0.99.9): mode 0 off, 1 warm film, 2 survival horror; level 1 light, 2 strong. */
   public static native void setColour(int mode, int level);
+  /** "Smooth gradients" (core_mode.cpp, GxRenderer::SetDither): the 3D's shading and fog dithered. */
+  public static native void setDither(boolean on);
   /** Blood Mist (1.3.0; core_mode.cpp, GxRenderer::SetFogTint): the game's fog blood red; 0 off, 1 light, 2 strong. */
   public static native void setBloodMist(int level);
   /**

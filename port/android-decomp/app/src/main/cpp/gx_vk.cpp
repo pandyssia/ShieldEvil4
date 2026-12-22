@@ -4291,7 +4291,7 @@ struct VkRenderer final : GxCore {
       Image *mid[1] = {&upImg[0]};
       FilterPass(upFx[2], upImg[1], mid, 1, pr);
     }
-    upscalePasses++;
+    stats.upscalePasses++;
     return &upImg[fsr ? 1 : 0];
   }
   bool CrtWanted(Fixed &f, const char *vs, VkRenderPass rp) {

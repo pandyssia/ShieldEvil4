@@ -741,6 +741,7 @@ public final class CoreActivity extends Activity implements InputManager.InputDe
       CoreBridge.setBloodMist(CoreMenu.bloodMist(g));
       CoreBridge.setTvFilter(g.getBoolean("tvFilter", false));
       CoreBridge.setSoftAlpha(g.getBoolean("softAlpha", false));
+      CoreBridge.setDither(g.getBoolean("dither", false));
       CoreBridge.setPsx(g.getBoolean("psx", false));
       TexturePacks.apply(this, g);
       CoreBridge.setFlares(CoreBridge.flareMode(g));
@@ -3536,6 +3537,7 @@ public final class CoreActivity extends Activity implements InputManager.InputDe
     CoreBridge.setBloodMist(CoreMenu.bloodMist(g));
     CoreBridge.setTvFilter(g.getBoolean("tvFilter", false));
     CoreBridge.setSoftAlpha(g.getBoolean("softAlpha", false));
+    CoreBridge.setDither(g.getBoolean("dither", false));
     CoreBridge.setPsx(g.getBoolean("psx", false));
     CoreBridge.setFlares(CoreBridge.flareMode(g));
     CoreBridge.setViewDistance(CoreBridge.VIEW_PERCENT[CoreBridge.viewDistance(g)]);

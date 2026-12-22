@@ -773,6 +773,7 @@ std::atomic<int> optCrt{0};       // the menu's CRT (CoreBridge.setCrt: 0 off, 1
 std::atomic<int> optShadows{0};  // real-time shadows (CoreBridge.setShadows, RealtimeShadows.java)
 std::atomic<int> optBloom{0};     // the menu's bloom (CoreBridge.setBloom, 0.99.13: 0 off, 1 light, 2 strong; or RE4_GX_BLOOM)
 std::atomic<int> optColour{0};    // the menu's colour (CoreBridge.setColour: mode * 4 + level; or RE4_GX_COLOUR=M,L)
+std::atomic<int> optDither{0};     // the menu's "Smooth gradients" (CoreBridge.setDither, GxRenderer::SetDither; or RE4_GX_DITHER)
 std::atomic<int> optBloodMist{0}; // the menu's Blood Mist (CoreBridge.setBloodMist, 1.3.0: 0 off, 1 light, 2 strong; or RE4_GX_FOG_TINT)
 std::atomic<int> optPsx{0};       // the menu's PSone demake (CoreBridge.setPsx; or RE4_GX_PSX=1)
 // HD textures of the player's pack (CoreBridge.setTexturePack, port/docs/textur-lader-plan.md): the open pack (null:
@@ -2943,6 +2944,8 @@ bool drawGx() {
     gx->SetColour(colour / 4, colour % 4);
   static const int bloodMistEnv = getenv("RE4_GX_FOG_TINT") ? atoi(getenv("RE4_GX_FOG_TINT")) : 0;
   gx->SetFogTint(bloodMistEnv > 0 ? bloodMistEnv : optBloodMist.load());
+  static const char *ditherEnv = getenv("RE4_GX_DITHER");  // 0 / 1 wins over the menu
+  gx->SetDither(ditherEnv && *ditherEnv ? *ditherEnv == '1' : optDither.load() != 0);
   static const bool flaresEnv = getenv("RE4_GX_FLARES") && *getenv("RE4_GX_FLARES") == '1';
   gx->SetFlares(optFlares.load() != 0 || flaresEnv);
   gx->SetFlareHalos(optFlares.load() != 1);
@@ -3460,6 +3463,9 @@ bool drawGx() {
       sample.waitMs = gxRunWaitMs;
       sample.gpuUs = st.gpuMicros;  // (0.99.14) the GPU's time a picture: Vulkan's timestamps, GL's timer queries
       sample.gpuPictures = st.gpuTimed;
+      sample.presentUs = st.presentMicros;  // the way to the screen (upscaler, CRT, side edges): GPU time of its own
+      sample.presentTimed = st.presentTimed;
+      sample.presents = st.presents;
       sample.loadUs = st.loadUs;    // HD textures, shaders and pipelines made on this thread
       sample.pauses = smoothPacer.Offs();
       // (60 FPS given up for this renderer, smoothTooSlow: judged as 30 a second, as it then runs)
@@ -3516,6 +3522,21 @@ bool drawGx() {
             (s.stateChanges - gxWork.stateChanges) / n, s.streamWaits - gxWork.streamWaits,
             s.streamSwitches - gxWork.streamSwitches, s.streamSplits - gxWork.streamSplits,
             s.ringWaits - gxWork.ringWaits, gpu);
+        // the way to the screen (Present, once a refresh) and the options that decide the GPU's load, so that every
+        // window of a log can be compared on its own
+        const unsigned shownTimed = s.presentTimed - gxWork.presentTimed, shown = s.presents - gxWork.presents;
+        char present[32] = "not measured";
+        if (shownTimed)
+          std::snprintf(present, sizeof(present), "%.2f ms", (s.presentMicros - gxWork.presentMicros) / 1000.0 / shownTimed);
+        LOG("GX present: %u refreshes, GPU %s each; upscaler %u pictures, %u shown again", shown, present,
+            s.upscalePasses - gxWork.upscalePasses, s.upscaleKept - gxWork.upscaleKept);
+        LOG("GX settings: r%03x, screen %dx%d, scale %sx, %d samples, anisotropy %.0f, mip bias %.2f, format %d, upscaler %d, "
+            "fxaa %d, sharpen %d, crt %d, dof %d, bloom %d, flares %d, shadows %d, smooth gradients %d, 60 FPS %d, vertex "
+            "ring %d%s",
+            static_cast<unsigned>(frame.room), width, height, ScaleName(gx->Halves()).c_str(), gx->Samples(),
+            gx->Anisotropy(), optMipBias.load() / 4.0, optAspect.load(), optUpscaler.load(), optFxaa.load(),
+            optSharpen.load(), optCrt.load(), optDof.load(), optBloom.load(), optFlares.load(), optShadows.load(),
+            optDither.load(), optSmooth.load(), optVertexRing.load(), heatText().c_str());
         // the render thread's processor time in Run: about the run time when the thread computes
         // (driver calls), less when it waits for the GPU; and the kind of core it got
         const int cpu = sched_getcpu();
@@ -4908,6 +4929,13 @@ extern "C" JNIEXPORT void JNICALL Java_com_ast_re4decomp_CoreBridge_setColour(JN
   const int m = mode < 0 || mode > 2 ? 0 : mode, l = level >= 2 ? 2 : 1;
   if (optColour.exchange(m * 4 + l) != m * 4 + l)
     LOG("colour: %s, %s", m == 1 ? "warm film" : m == 2 ? "survival horror" : "off", l == 2 ? "strong" : "light");
+}
+
+// "Smooth gradients" (the menu; GxRenderer::SetDither): the 3D's shading and fog dithered.
+extern "C" JNIEXPORT void JNICALL Java_com_ast_re4decomp_CoreBridge_setDither(JNIEnv *, jclass, jboolean on) {
+  const int want = on ? 1 : 0;
+  if (optDither.exchange(want) != want)
+    LOG("smooth gradients (dither) %s", want ? "on" : "off");
 }
 
 // Blood Mist (the menu, 1.3.0, the project owner: "Ja, Blood Mist"; GxRenderer::SetFogTint): the game's fog turned

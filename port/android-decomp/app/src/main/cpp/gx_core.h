@@ -214,7 +214,6 @@ struct GxCore {
   // the upscaler (GxRenderer::SetUpscaler, 1.1.0, gx_upscale.h): 0 off, 1 SGSR, 2 FSR; the picture shown through it
   // when its box on the screen is larger than the picture (not with the CRT, not for a movie)
   int upscaler = 0;
-  unsigned upscalePasses = 0;
   // (1.3.3) "Side edges: Mirrored" (GxRenderer::SetSideEdges): Present fills the strips beside a narrower box from the
   // picture's own edge
   std::atomic<bool> sideEdges{false};
@@ -231,6 +230,7 @@ struct GxCore {
   // 2 strong; the fog colour the game sets (GX fog, FillPixel) turned deep red by its brightness, so only what the
   // fog covers turns red
   int fogTint = 0;
+  bool dither = false;  // SetDither: the 3D's shading and fog dithered (GxFragmentShader)
   bool colourShown = false, colourFailed = false;
   // CRT (GxRenderer::SetCrt, 0.99.9): 0 off, 1 light, 2 strong; after each display copy its game lines (crtLines,
   // with the colour bleed) and their glow in pictures of their own (crtReady), from which Present draws the screen
@@ -1056,6 +1056,7 @@ struct GxCore {
   void SetCrt(int level);
   void SetColour(int mode, int level);
   void SetFogTint(int level);
+  void SetDither(bool on);
   void SetFlares(bool on);
   void SetFlareHalos(bool on);
   void SetBloom(int level);

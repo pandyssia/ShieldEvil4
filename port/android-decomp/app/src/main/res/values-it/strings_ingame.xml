@@ -16,6 +16,8 @@
     <string name="ingame_mip_sharpest">Massima</string>
     <string name="ingame_soft_alpha">Bordi ritagliati morbidi</string>
     <string name="ingame_soft_alpha_help">Bordi ritagliati morbidi: con MSAA, ammorbidisce i bordi di foglie, recinzioni e capelli coprendo solo parte di ogni pixel. Senza MSAA non fa nulla. Se qualcosa scompare, disattivalo.</string>
+    <string name="ingame_dither">Sfumature morbide</string>
+    <string name="ingame_dither_help">Sfumature morbide: una grana fine e uniforme nella luce e nella nebbia delle scene 3D al posto delle bande di colore visibili. Menu e filmati restano invariati; le bande proprie di una texture rimangono. Nessun effetto con l’aspetto PSone.</string>
     <string name="ingame_picture_help">Immagine: 4:3 (GC) è il quadro del GameCube con le bande nere; 4:3 le toglie; 16:9 e Nativa mostrano un’immagine larga (Nativa: con la forma del tuo schermo); Allungata stende l’immagine 4:3 sullo schermo.</string>
     <string name="ingame_resolution_help">Risoluzione: quanto finemente viene disegnato il 3D del gioco. 1× è quella del GameCube; più alta è più nitida e richiede più lavoro grafico. Dinamica la cambia da sola per mantenere la velocità, entro i limiti trovati dal benchmark.</string>
     <string name="ingame_msaa_help">Antialiasing MSAA: leviga i bordi seghettati degli oggetti 3D. 4× è più liscio di 2× e richiede più lavoro grafico.</string>
@@ -390,7 +392,7 @@
     <string name="ingame_filter">Filtri</string>
     <string name="ingame_filter_help">I filtri cambiano l\'aspetto di tutta l\'immagine e si possono combinare.</string>
     <string name="ingame_sharpen">Nitidezza</string>
-    <string name="ingame_sharpen_help">Nitidezza restituisce alle texture il dettaglio che l’ingrandimento dell’immagine ammorbidisce (soprattutto nei formati larghi). I filmati restano invariati.</string>
+    <string name="ingame_sharpen_help">Nitidezza restituisce alle texture il dettaglio che l’ingrandimento dell’immagine ammorbidisce (soprattutto nei formati larghi). I filmati restano invariati. FSR aumenta già la nitidezza: con esso basta il livello più basso o nessuno.</string>
     <string name="ingame_crt">CRT</string>
     <string name="ingame_crt_help">CRT: l\'immagine come su un vecchio televisore a tubo, con linee, schermo curvo e un leggero bagliore. I comandi touch e la minimappa restano nitidi.</string>
     <string name="ingame_colour">Colore</string>

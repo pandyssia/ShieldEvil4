@@ -197,7 +197,17 @@ android {
     }
     externalNativeBuild { cmake { path file('src/main/cpp/CMakeLists.txt'); version '3.22.1' } }
     compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
-    buildTypes { release { minifyEnabled false } }
+    // -Pre4.profile: the release for measuring on the owner's tablet (Android 7: simpleperf and run-as need a
+    // debuggable app; the native code optimized as the release's). Not for players.
+    buildTypes {
+        release {
+            minifyEnabled false
+            if (project.hasProperty('re4.profile')) {
+                debuggable true
+                externalNativeBuild { cmake { arguments '-DCMAKE_BUILD_TYPE=RelWithDebInfo' } }
+            }
+        }
+    }
     // the libraries extracted at installation (decision of the project owner, 20.10.2026): a 32-bit
     // device whose Java heap lies on MEM1 runs the core as a program of its own
     // (libre4_coreproc.so, port/docs/32bit-kernprozess.md), and Android runs programs only from

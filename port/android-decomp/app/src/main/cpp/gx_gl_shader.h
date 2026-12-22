@@ -115,7 +115,7 @@ struct PixelBlock {
   std::int32_t alphaRef[4];    // ref0, ref1
   float fog[2][4];             // A, C, b magnitude, b shift | colour r g b (0..255)
   float coordSize[8][4];       // per texture coordinate: rasterizer size s, t (texels, BP 0x30+)
-  float mapSize[8][4];         // per texture map: width, height, LOD bias
+  float mapSize[8][4];         // per texture map: width, height, LOD bias; [0][3]: 1 dither
   std::int32_t indScale[4][4]; // per indirect stage: s, t shift
   std::int32_t indMtx[6][4];   // indirect matrices, two rows each: m0 m1 m2 (s1.10), shift
 };
