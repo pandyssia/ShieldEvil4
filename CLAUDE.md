@@ -1,191 +1,186 @@
-# Projekt: Resident Evil 4 (GameCube-Debug G4BE08) → Android
+# Project: Resident Evil 4 (GameCube debug build G4BE08) → Android
 
-## Zusammenarbeit
+## Working together
 
-- Der Projektinhaber programmiert nicht selbst. Antworten auf Deutsch, per Du,
-  ohne Fachjargon. Fachbegriffe kurz erklären.
-- Texte, die wir in App oder Spiel einbauen (Menüs, Meldungen, Fehlerbericht,
-  Dateinamen für Tester), auf Englisch (Entscheidung des Projektinhabers,
-  17.10.2026). Ausnahme: Das App-Menü im Spiel folgt der Handy-Sprache
-  (Englisch als Rückfall, Entscheidung des Projektinhabers, 21.10.2026; Texte in
-  `port/android-decomp/app/src/main/res/values*/strings_ingame.xml`, Prüfung mit
-  `port/android-decomp/tools/check_translations.py`). Alle anderen Texte,
-  Fehlerbericht und Dateinamen bleiben Englisch. Antworten im Chat bleiben deutsch.
-- Am Ende jeder Aufgabe in wenigen Sätzen sagen: was erreicht wurde, was getestet
-  wurde (mit Ergebnis), was als Nächstes kommt.
-- Vor jeder Grundsatzentscheidung (Architektur, Regeln dieser Datei ändern)
-  nachfragen. Kleine technische Entscheidungen selbst treffen.
-- Braucht ein Schritt den Windows-PC oder den Retroid (Test, Bericht holen),
-  immer die genauen PowerShell-Befehle zum Kopieren mitschicken (Repository
-  `E:\Development\Android\CubeEvil4\RE4-Fixed`, Disc-Daten
-  `E:\Development\Android\CubeEvil4\RE4-Discdata`; Ergebnisse liegen auf dem Desktop in
-  `RE4-Kern-App` bzw. `RE4-Kern-Pruefung`). Entscheidung des
-  Projektinhabers, 15.10.2026.
-- Nach jeder Änderung, die in die App gehört, die Befehle zum Abgleich mit
-  GitHub und zum Bauen mitschicken: `git pull`, Kern-Build in WSL, dann Android
-  Studio; Vorlage und Hinweise in `port/docs/lokal-bauen.md` (Wunsch des
-  Projektinhabers, 22.10.2026).
-- Bei jedem neuen Alpha-Release die Änderungen gleich im Chat mitschicken, kurz
-  und knackig (englisch, für Tester: Fixed / New / Changed, je ein Satz pro Punkt);
-  der Releasetext in `port/android-decomp/docs/releases/` bleibt genauso kurz
-  (Entscheidung des Projektinhabers, 21.10.2026).
-- Am Ende jedes Meilensteins den fertigen Startprompt für den nächsten
-  Meilenstein als Codeblock zum Kopieren ausgeben. Er nennt den Branch, die
-  empfohlene Intelligenzstufe und ob die Arbeit in der Cloud oder lokal auf dem
-  Windows-PC (mit Retroid/Disc-Daten) laufen muss.
+- All project work is in English: chat replies, documentation, code comments and commit
+  messages (project owner's decision, 2026-12-21; replaces the earlier rule to reply in
+  German).
+- The project owner does not program. Avoid jargon and briefly explain technical terms.
+- Texts we build into the app or the game (menus, messages, error report, file names for
+  testers) are in English (project owner's decision, 17 Oct 2026). Exception: the in-game
+  app menu follows the phone's language (English as fallback, project owner's decision,
+  21 Oct 2026; texts in
+  `port/android-decomp/app/src/main/res/values*/strings_ingame.xml`, checked with
+  `port/android-decomp/tools/check_translations.py`). All other texts, the error report
+  and file names stay English.
+- At the end of every task, say in a few sentences: what was achieved, what was tested
+  (with the result), what comes next.
+- Ask before every fundamental decision (architecture, changing the rules in this file).
+  Make small technical decisions yourself.
+- If a step needs the Windows PC or the Retroid (testing, fetching a report), always
+  include the exact PowerShell commands to copy (repository
+  `E:\Development\Android\CubeEvil4\RE4-Fixed`, disc data
+  `E:\Development\Android\CubeEvil4\RE4-Discdata`; results are on the desktop in
+  `RE4-Kern-App` or `RE4-Kern-Pruefung`). Project owner's decision, 15 Oct 2026.
+- After every change that belongs in the app, include the commands for syncing with
+  GitHub and for building: `git pull`, core build in WSL, then Android Studio; template
+  and notes in `port/docs/lokal-bauen.md` (project owner's request, 22 Oct 2026).
+- With every new alpha release, include the changes directly in the chat, short and to the
+  point (English, for testers: Fixed / New / Changed, one sentence per item); the release
+  text in `port/android-decomp/docs/releases/` stays just as short (project owner's
+  decision, 21 Oct 2026).
+- At the end of every milestone, output the finished start prompt for the next milestone
+  as a code block to copy. It names the branch, the recommended intelligence level, and
+  whether the work has to run in the cloud or locally on the Windows PC (with
+  Retroid/disc data).
 
-## Ziel und Strategie (verbindlich)
+## Goal and strategy (binding)
 
-Ziel: das komplette Originalspiel nativ auf Android, mit dem Originalcode aus `src/`.
+Goal: the complete original game running natively on Android, with the original code from `src/`.
 
-**Endprodukt (Entscheidung des Projektinhabers, 14.10.2026):** die App
-**RE4-Android-Decomp** in `port/android-decomp/` (seit 18.10.2026 heißt die App
-**CubeEvil4**, Paketname `com.ast.cubeevil4`, eigenes Symbol statt der Capcom-Grafik;
-Entscheidung des Projektinhabers, weil „Resident Evil“ eine Marke ist) (Android Studio 2025,
-Gradle-Projekt der App; per Subtree-Merge aus dem Branch `re4-standalone`
-übernommen, der Branch selbst bleibt als Vergleichsstand unverändert). Der
-Original-Spielkern aus dem Ganzprogramm-Build (`port/whole/`) übernimmt dort
-die gesamte Spiellogik. Die App bleibt Hülle: Disc-Import, GLES3-Grafik,
-Controller, Tonausgabe, Menü. **Keine Raum-, Gegner- oder Eventlogik mehr von
-Hand nachbauen**; die eigenen Spielmodule der App (`r100_scenario.cpp`,
-`enemy_encounter.cpp`, `event_playback.cpp` …) werden nicht erweitert und
-im Kernmodus abgeschaltet.
+**End product (project owner's decision, 14 Oct 2026):** the app
+**RE4-Android-Decomp** in `port/android-decomp/` (since 18 Oct 2026 the app is called
+**CubeEvil4**, package name `com.ast.cubeevil4`, with its own icon instead of the Capcom
+artwork; project owner's decision, because "Resident Evil" is a trademark) (Android Studio
+2025, Gradle project of the app; taken over by subtree merge from the branch
+`re4-standalone`, which itself stays unchanged as a reference state). There, the original
+game core from the whole-program build (`port/whole/`) takes over all game logic. The app
+remains a shell: disc import, GLES3 graphics, controller, sound output, menu. **No more
+rebuilding room, enemy or event logic by hand**; the app's own game modules
+(`r100_scenario.cpp`, `enemy_encounter.cpp`, `event_playback.cpp` …) are not extended and
+are switched off in core mode.
 
-- **Kernmodus:** vorerst `armeabi-v7a` (ARM32), weil der Kern nur dort
-  ohne Zeiger-Kürzungen läuft (siehe „ARM32 zuerst“).
-- **Bisheriger ARM64-Modus** der App (eigene Spielmodule) bleibt parallel
-  erhalten und baubar, bis der Kern ihn vollständig ersetzt.
-- `port/android/` (alte Port-App, Vulkan) ist nicht mehr das Endprodukt; nur
-  noch Fundus für einzelne bewährte Teile.
+- **Core mode:** `armeabi-v7a` (ARM32) for now, because only there does the core run
+  without pointer truncation (see "ARM32 first").
+- **The app's previous ARM64 mode** (its own game modules) is kept in parallel and stays
+  buildable until the core replaces it completely.
+- `port/android/` (old port app, Vulkan) is no longer the end product; it is only a source
+  of individual proven parts.
 
-**Ganzprogramm-Ansatz:** Der gesamte Spielcode (`src/` außer `src/lib/`) wird
-auf einmal kompiliert. Ersetzt wird nur die Plattformschicht
-(GX, VI, OS, DVD, PAD, AX, CARD, ARAM, CRI-Video). Nicht mehr Funktion für
-Funktion extrahieren. Die Generatoren und Fingerprint-Manifeste in
-`port/tools/generate_*.py` und `port/config/*-sources.json` werden nicht
-erweitert. Sie werden abgelöst, sobald der Ganzprogramm-Build sie abdeckt.
+**Whole-program approach:** all game code (`src/` except `src/lib/`) is compiled at once.
+Only the platform layer is replaced (GX, VI, OS, DVD, PAD, AX, CARD, ARAM, CRI video). No
+more extracting function by function. The generators and fingerprint manifests in
+`port/tools/generate_*.py` and `port/config/*-sources.json` are not extended. They are
+retired as soon as the whole-program build covers them.
 
-**GX nachbilden (Entscheidung des Projektinhabers, 15.10.2026):** Die App
-zeigt, was das Spiel selbst über die Grafikschnittstelle GX zeichnet (Logos,
-Titelmenü, Räume, Figuren, Effekte, Untermenüs, Anzeigen, Untertitel). Die
-GX-Bibliothek aus `src/lib/` wird mitkompiliert; ihre Befehle (der GX-FIFO)
-übersetzt ein Nachbau des Grafikprozessors nach GLES3. Die Zustandsbrücke
-(Modelle aus dem Spielzustand nachzeichnen) bleibt Übergang und Diagnose, bis
-GX alles zeigt. Plan und Schritte: `port/docs/gx-plan.md`.
+**Recreating GX (project owner's decision, 15 Oct 2026):** the app shows what the game
+itself draws through the GX graphics interface (logos, title menu, rooms, characters,
+effects, submenus, HUD, subtitles). The GX library from `src/lib/` is compiled in; a
+recreation of the graphics processor translates its commands (the GX FIFO) to GLES3. The
+state bridge (redrawing models from the game state) remains a transitional and diagnostic
+tool until GX shows everything. Plan and steps: `port/docs/gx-plan.md`.
 
-**ARM32 zuerst:** Erst `armeabi-v7a` spielbar machen, danach ARM64.
-Begründung und Zahlen: `port/docs/whole-program-probe.md`
-(ARM32: 133 Fehler, ARM64: zusätzlich ~2900 Zeiger-Kürzungen).
+**ARM32 first:** make `armeabi-v7a` playable first, then ARM64.
+Reasons and numbers: `port/docs/whole-program-probe.md`
+(ARM32: 133 errors, ARM64: an additional ~2900 pointer truncations).
 
-**Stubs sind erlaubt und erwünscht:** Fehlende Plattformfunktionen werden
-automatisch als Stub erzeugt, der beim ersten Aufruf einmal ins Log schreibt.
-Dann ausführen, Absturzstelle finden, beheben, wiederholen.
+**Stubs are allowed and welcome:** missing platform functions are generated automatically
+as stubs that write to the log once, on their first call. Then run, find the crash
+location, fix it, repeat.
 
-## Regeln
+## Rules
 
-- `src/` und `include/` nicht verändern. Der GameCube-Build (`ninja`) muss
-  weiterhin die SHA1-Prüfsummen treffen. Anpassungen für den Port laufen als
-  mechanische Umschreibungen beim Bauen (`port/tools/whole_prepare.py`),
-  als Ersatz-Header (`port/whole/include/`) oder als kleine geprüfte Patches
-  (`port/whole/patches/`). Jede neue Regel und jeder Patch wird in
-  `port/docs/whole-program-status.md` eingetragen.
-- Port-Code liegt in `port/`. Bewährte Teile weiterverwenden: Scheduler
-  (`port/src/scheduler.cpp`, `stack_context.cpp`), Datei-I/O, Yz2,
-  ADB-Skripte; aus der App (`port/android-decomp/`) Disc-Import,
-  GLES3-Renderer, Controller, Tonausgabe und die geprüften Big-Endian-Leser
-  (als Vergleich für die Formatumwandler).
-- Disc-Daten sind big-endian: beim Laden umwandeln, nie stillschweigend annehmen.
-- Fehler des Prototyps (Originalcode, der die SHA1-Prüfsumme trifft), die das
-  fertige Spiel nicht hat, werden behoben: als Patch in `port/whole/patches/`,
-  im Patch-Kopf als „a bug of the prototype“ gekennzeichnet (Entscheidung des
-  Projektinhabers, 22.10.2026).
-- Keine Spieldateien und keine Disc-Images ins Repository.
+- Do not change `src/` and `include/`. The GameCube build (`ninja`) must keep matching the
+  SHA1 checksums. Adaptations for the port are made as mechanical rewrites at build time
+  (`port/tools/whole_prepare.py`), as replacement headers (`port/whole/include/`) or as
+  small reviewed patches (`port/whole/patches/`). Every new rule and every patch is
+  recorded in `port/docs/whole-program-status.md`.
+- Port code lives in `port/`. Keep using proven parts: scheduler
+  (`port/src/scheduler.cpp`, `stack_context.cpp`), file I/O, Yz2, ADB scripts; from the
+  app (`port/android-decomp/`) disc import, GLES3 renderer, controller, sound output and
+  the verified big-endian readers (as a comparison for the format converters).
+- Disc data is big-endian: convert it when loading, never silently assume.
+- Bugs of the prototype (original code that matches the SHA1 checksum) that the finished
+  game does not have are fixed: as a patch in `port/whole/patches/`, marked in the patch
+  header as "a bug of the prototype" (project owner's decision, 22 Oct 2026).
+- No game files and no disc images in the repository.
 
-## Testen
+## Testing
 
-- **Cloud (Linux):** 32-bit-Host-Build mit `-m32` (gleiche Zeigerbreite wie
-  ARM32). Die Compiler installiert das Startskript
-  `.claude/hooks/session-start.sh` automatisch bei jeder Cloud-Sitzung.
-  Spiellogik, Laden und Abstürze werden hier geprüft. Disc-Daten gibt es in der
-  Cloud nicht. Tests, die sie brauchen, laufen lokal.
-- **Lokal (Windows-PC + Retroid Pocket Flip 2 per ADB):** Gerätetests nur über
-  die vorhandenen Skripte mit der Sperre aus `port/docs/adb-coordination.md`.
-- Ein Meilenstein gilt erst als erreicht, wenn der zugehörige Test wirklich
-  gelaufen ist. Nicht Getestetes ausdrücklich so benennen.
+- **Cloud (Linux):** 32-bit host build with `-m32` (same pointer width as ARM32). The
+  start script `.claude/hooks/session-start.sh` installs the compilers automatically in
+  every cloud session. Game logic, loading and crashes are checked here. There is no disc
+  data in the cloud. Tests that need it run locally.
+- **Local (Windows PC + Retroid Pocket Flip 2 over ADB):** device tests only through the
+  existing scripts, with the lock from `port/docs/adb-coordination.md`.
+- A milestone only counts as reached once its test has actually been run. Explicitly
+  label anything untested as such.
 
-## Meilensteine
+## Milestones
 
-Fortschritt und Ergebnisse stehen in `port/docs/whole-program-status.md`.
-Jede Sitzung liest diese Datei zuerst und aktualisiert sie am Ende.
-Bauen und prüfen: `port/tools/whole_build.sh`.
+Progress and results are in `port/docs/whole-program-status.md`.
+Every session reads that file first and updates it at the end.
+Build and check: `port/tools/whole_build.sh`.
 
-1. ✅ Probelauf Ganzprogramm-Kompilierung (`port/docs/whole-program-probe.md`)
-2. ✅ Alle 600 Spieldateien kompilieren für ARM32 und 32-bit-Linux fehlerfrei
-3. ✅ Linken: Stub-Generator für alle fehlenden SDK/CRI-Funktionen, lauffähiges
-   32-bit-Linux-Programm, jedes REL-Modul als eigene Bibliothek
-4. ✅ Booten mit echten Disc-Daten bis `gameRoomInit` (vorhandene Datei/Yz2/Scheduler nutzen)
-   — Teil A ✅ (Cloud: Plattformschicht ohne Disc-Daten), Teil B ✅ (lokal mit Disc-Daten, i686 und armhf/qemu)
-4.5 ✅ Kern korrekt machen: C-Ersatz für Assembler-Funktionen, Byte-Aggregate,
-   `__FILE__`-Länge (Stand in der Status-Datei)
-5. ✅ Erster Raum (r100): Spielschleife läuft 10.000 Bilder ohne Absturz, noch ohne Bild
-   (lokal mit Disc-Daten, i686; Formatvergleich und Abdeckung ohne Fehler)
-6. ✅ K2 „Kern in die App“: ARM32-Build von RE4-Android-Decomp mit den
-   Kern-Bibliotheken, Zustandsbrücke zum GLES3-Renderer der App,
-   Titelbild und r100 sichtbar (Retroid, 16.10.2026)
-6b. ✅ GX nachbilden (`port/docs/gx-plan.md`): Logos, Titelmenü und r100 so,
-   wie das Spiel sie zeichnet (Retroid, 16.10.2026; r101 flüssig bei 1080p;
-   offene Grafikfehler in der Status-Datei)
-7. ✅ Steuerung: Retroid-Tasten wie der GameCube-Controller, Vibration
-   (Retroid, 16.10.2026; Touch später)
-8. ✅ Audio: SDK-Tonbibliotheken aus `src/lib/` unverändert, DSP/AI nachgebaut
-   (Retroid, 16.10.2026; CRI-ADX gehört zu den Filmen)
-9. ✅ Videos (SFD/MPV): CRI-Middleware aus `src/lib`, Bild über GX, ADX-Ton,
-   START überspringt (Retroid und PC-Prüfung, 16.10.2026)
-10. ✅ Speichern/Laden: CARD-Bibliothek aus `src/lib`, Speicherkarte als Datei
-   in der App, Speichern an der Schreibmaschine, Laden, Systemdaten
-   (Retroid und PC-Prüfung, 17.10.2026)
-11. ✅ Android-Feinschliff (vor 10b, Entscheidung des Projektinhabers, 17.10.2026:
-   danach geht die APK an Tester): Menü der App über SELECT (Grafikoptionen,
-   Speicherkarten-Import/Export `.gci` für Dolphin und GameCube,
-   Fehlerprotokoll, Tiefenschärfe mit Autofokus), SELECT 1 Sekunde halten =
-   Debug-Menü des Spiels, Diagnose-Anzeige ausgebaut, Leistung, Nachladen der
-   Super Magnum geklärt (Retroid und PC-Prüfung, 17.10.2026)
-12. ✅ ARM64: Zeiger-Kürzungen beheben, eine APK für 32- und 64-bit-Geräte
-   (vor 10b, Entscheidung des Projektinhabers, 17.10.2026: ein Tester hat ein
-   Gerät, das nur 64-bit-Apps ausführt; erst M11 abschließen). Weg
-   (Entscheidung des Projektinhabers, 17.10.2026, nach der Bestandsaufnahme
-   `port/docs/arm64-bestandsaufnahme.md`): **Weg A, nativ 64 bit** – alles,
-   worauf der Spielcode zeigt, liegt unter 4 GB; Strukturen mit fester Form
-   (feste Plätze, Spielstand, Daten von der Disc) behalten ihre 32-bit-Form
-   (abgeschlossen nach Entscheidung des Projektinhabers, 27.10.2026: eine APK mit beiden ABIs seit
-   0.9.0-beta, ARM64 auf dem Retroid gespielt)
-10b. ✅ Raum-Rundgang: viele Räume per Raumauswahl anspielen, Abstürze und
-   Grafikfehler sammeln (Entscheidung des Projektinhabers, 16.10.2026: nach
-   Ton, Videos und Speichern/Laden; seit 17.10.2026 nach M11 und M12; seit 27.10.2026 mit beiden Disc-Arten, Branch
-   `retail-eu-testrun`). Stand 27.10.2026: Rundgang am PC mit Debug- und EU-Discs je 126/126 (Stage 4 mit EU-Daten,
-   Patch 0131), die drei EU-Spielmeldungen geklärt (0132 Ereignis-Untertitel auf Englisch), Funksprüche 13/14/15/17,
-   achte Händler-Markierung (0133) und Cheats im Rundgang am PC geprüft; auf dem Retroid zwei weitere
-   Kapitel ohne Befund, Bosse mit One-Hit-Kill bestätigt; Controller-Konfiguration
-   (A, B, L2, R2, START, SELECT, Steuerkreuz fest; X, Y, L1, R1, L3, R3 frei; Vorschlag des Projektinhabers 27.10.2026) auf
-   dem Retroid bestätigt; ARM32 Speichern/Laden auf dem Retroid bestätigt, abgeschlossen 27.10.2026 (Zwischenstufen 1,5×/2,5×/3,5× und Ruckler-Korrektur auf dem Retroid bestätigt)
-13. ✅ Retail-Discs (EU): CubeEvil4 spielt auch mit den europäischen Verkaufs-Discs (`G4BP08`),
-   parallel zur Debug-Disc, die Referenz bleibt (Entscheidungen des Projektinhabers, 26.10.2026:
-   parallel, kein Mischen der Versionen; Debug-Menü mit EU-Discs ausgeblendet, dafür ein Cheat-Menü im
-   Ingame-Menü, am PC geprüft 27.10.2026, `port/docs/cheat-menu-plan.md`; alle Sprachen der EU-Discs spielbar, Schritt R7, gewählt im
-   Ingame-Menü der App, „LANGUAGE SELECT“ aus dem Titelmenü entfernt). Plan und
-   Schritte R0–R8: `port/docs/retail-eu-plan.md`, Branch `retail-eu`; R0, R1, R2 ✅ (26.10.2026);
-   R4 (App-Import) und R7 (Sprachen) auf dem Retroid bestätigt (27.10.2026); R3 (Texttabellen,
-   Funkspruch-Leiste) auf dem Retroid bestätigt, R6 (kein Debug-Menü) am PC geprüft, R5 108/126 Räume (Stage 4
-   offen), R8 weitgehend: ARM32 und ARM64 auf dem Retroid, Version 0.92.0-beta (27.10.2026); abgeschlossen 27.10.2026: zwei Kapitel mit
-   EU-Discs auf Deutsch auf dem Retroid ohne Befund durchgespielt, Cheat-Menü auf dem Retroid bestätigt;
-   Stage 4 mit EU-Daten in der Prüfstrecke und drei Spielmeldungen gehen in den Raum-Rundgang 10b
-14. ✅ Alles in `master` (Entscheidung des Projektinhabers, 27.10.2026): `retail-eu-testrun` (mit `beta-updates`
-   und `retail-eu`) in `master` zusammengeführt, die drei Branches bleiben vorerst stehen (nicht löschen);
-   danach Release 0.93.0-beta aus `master` (PC-Prüfung beider Disc-Arten, Kurztest auf dem Retroid, 27.10.2026)
+1. ✅ Trial run of whole-program compilation (`port/docs/whole-program-probe.md`)
+2. ✅ All 600 game files compile without errors for ARM32 and 32-bit Linux
+3. ✅ Linking: stub generator for all missing SDK/CRI functions, runnable 32-bit Linux
+   program, every REL module as its own library
+4. ✅ Boot with real disc data up to `gameRoomInit` (use the existing file/Yz2/scheduler code)
+   — part A ✅ (cloud: platform layer without disc data), part B ✅ (local with disc data, i686 and armhf/qemu)
+4.5 ✅ Make the core correct: C replacements for assembler functions, byte aggregates,
+   `__FILE__` length (state in the status file)
+5. ✅ First room (r100): game loop runs 10,000 frames without a crash, still without a picture
+   (local with disc data, i686; format comparison and coverage without errors)
+6. ✅ K2 "core into the app": ARM32 build of RE4-Android-Decomp with the core libraries,
+   state bridge to the app's GLES3 renderer, title screen and r100 visible
+   (Retroid, 16 Oct 2026)
+6b. ✅ Recreate GX (`port/docs/gx-plan.md`): logos, title menu and r100 the way the game
+   draws them (Retroid, 16 Oct 2026; r101 smooth at 1080p; open graphics bugs in the
+   status file)
+7. ✅ Controls: Retroid buttons like the GameCube controller, vibration
+   (Retroid, 16 Oct 2026; touch later)
+8. ✅ Audio: SDK sound libraries from `src/lib/` unchanged, DSP/AI recreated
+   (Retroid, 16 Oct 2026; CRI ADX belongs to the movies)
+9. ✅ Videos (SFD/MPV): CRI middleware from `src/lib`, picture through GX, ADX sound,
+   START skips (Retroid and PC check, 16 Oct 2026)
+10. ✅ Saving/loading: CARD library from `src/lib`, memory card as a file in the app,
+   saving at the typewriter, loading, system data
+   (Retroid and PC check, 17 Oct 2026)
+11. ✅ Android polish (before 10b, project owner's decision, 17 Oct 2026: after that the
+   APK goes to testers): app menu via SELECT (graphics options, memory card import/export
+   `.gci` for Dolphin and GameCube, error log, depth of field with autofocus), holding
+   SELECT for 1 second = the game's debug menu, diagnostic overlay removed, performance,
+   Super Magnum reloading clarified (Retroid and PC check, 17 Oct 2026)
+12. ✅ ARM64: fix pointer truncations, one APK for 32- and 64-bit devices
+   (before 10b, project owner's decision, 17 Oct 2026: a tester has a device that only
+   runs 64-bit apps; finish M11 first). Approach (project owner's decision, 17 Oct 2026,
+   after the survey `port/docs/arm64-bestandsaufnahme.md`): **approach A, native 64 bit** –
+   everything the game code points to lies below 4 GB; structures with a fixed layout
+   (fixed slots, save game, data from the disc) keep their 32-bit layout
+   (completed by project owner's decision, 27 Oct 2026: one APK with both ABIs since
+   0.9.0-beta, ARM64 played on the Retroid)
+10b. ✅ Room tour: play through many rooms via room select, collect crashes and graphics
+   bugs (project owner's decision, 16 Oct 2026: after sound, videos and saving/loading;
+   since 17 Oct 2026 after M11 and M12; since 27 Oct 2026 with both kinds of disc, branch
+   `retail-eu-testrun`). State on 27 Oct 2026: tour on the PC with debug and EU discs 126/126 each
+   (stage 4 with EU data, patch 0131), the three EU game messages resolved (0132 event subtitles in
+   English), radio calls 13/14/15/17, eighth merchant marker (0133) and cheats during the tour checked
+   on the PC; two more chapters on the Retroid without findings, bosses confirmed with one-hit kill;
+   controller configuration (A, B, L2, R2, START, SELECT, D-pad fixed; X, Y, L1, R1, L3, R3 free;
+   project owner's proposal, 27 Oct 2026) confirmed on the Retroid; ARM32 saving/loading confirmed on
+   the Retroid, completed 27 Oct 2026 (intermediate steps 1.5×/2.5×/3.5× and stutter fix confirmed on
+   the Retroid)
+13. ✅ Retail discs (EU): CubeEvil4 also plays with the European retail discs (`G4BP08`), in
+   parallel to the debug disc, which remains the reference (project owner's decisions, 26 Oct 2026:
+   in parallel, no mixing of versions; debug menu hidden with EU discs, replaced by a cheat menu in
+   the in-game menu, checked on the PC 27 Oct 2026, `port/docs/cheat-menu-plan.md`; all languages of
+   the EU discs playable, step R7, chosen in the app's in-game menu, "LANGUAGE SELECT" removed from
+   the title menu). Plan and steps R0–R8: `port/docs/retail-eu-plan.md`, branch `retail-eu`; R0, R1,
+   R2 ✅ (26 Oct 2026); R4 (app import) and R7 (languages) confirmed on the Retroid (27 Oct 2026); R3
+   (text tables, radio call bar) confirmed on the Retroid, R6 (no debug menu) checked on the PC, R5
+   108/126 rooms (stage 4 open), R8 largely: ARM32 and ARM64 on the Retroid, version 0.92.0-beta
+   (27 Oct 2026); completed 27 Oct 2026: two chapters with EU discs in German played through on the
+   Retroid without findings, cheat menu confirmed on the Retroid; stage 4 with EU data in the test
+   run and three game messages move to room tour 10b
+14. ✅ Everything in `master` (project owner's decision, 27 Oct 2026): `retail-eu-testrun` (with
+   `beta-updates` and `retail-eu`) merged into `master`, the three branches stay for now (do not
+   delete); then release 0.93.0-beta from `master` (PC check of both kinds of disc, short test on the
+   Retroid, 27 Oct 2026)
 
 ## Git
 
-`master` ist seit Meilenstein 14 (27.10.2026) der Arbeitsstand; `beta-updates`, `retail-eu` und
-`retail-eu-testrun` sind darin enthalten und bleiben bis auf Weiteres stehen. Arbeitsbranch nach
-Vorgabe der Sitzung. Nach jedem abgeschlossenen Schritt
-committen und pushen. Commit-Nachrichten auf Englisch, kurz und beschreibend.
+`master` has been the working state since milestone 14 (27 Oct 2026); `beta-updates`, `retail-eu`
+and `retail-eu-testrun` are contained in it and stay until further notice. Working branch as
+specified by the session. Commit and push after every completed step. Commit messages in English,
+short and descriptive.
