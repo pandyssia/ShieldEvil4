@@ -1656,6 +1656,8 @@ void handOut()
 // parts of the arrays it reads are unchanged (compared by hash). A list is kept from the second
 // time it comes with the same bytes; one whose arrays change (a skinned figure) waits longer each
 // time. RE4_GX_REUSE=2 (diagnosis): convert anyway and count the lists whose kept bytes differ.
+// RE4_GX_REUSE=3 (a measurement, slow): keep nothing, count the lists that are the same as in the picture before, and
+// whether re4gx::noteWritten told of every change (watchEnd). That would be a check without reading the memory.
 struct ReuseKey {
     const u8* list;
     u32 size;
@@ -1673,8 +1675,9 @@ struct Reuse {
     bool pending = false;  // waits for the jobs (storeCaptures)
     u32 changes = 0;       // times in a row the arrays had changed
     u32 retryAt = 0, lastUsed = 0;
+    u32 serial = 0, still = 0;  // RE4_GX_REUSE=3: gWriteSerial at the last look, pictures unchanged since
 };
-enum ReuseMode { kNoReuse, kReplay, kCapture, kCheck };
+enum ReuseMode { kNoReuse, kReplay, kCapture, kCheck, kWatch };
 struct ListRun {  // the display list being read
     ReuseMode mode;
     Reuse* entry;
@@ -1683,6 +1686,8 @@ struct ListRun {  // the display list being read
     Range range[12];
     const u8* base[12];  // the arrays the ranges are in
     Check* check;        // the kept vertices' (replay, check)
+    const u8* list;      // the list itself and its vertices (watch)
+    u32 size, vertices;
 };
 struct Capture {
     Reuse* entry;
@@ -1705,6 +1710,32 @@ std::vector<Capture> gCaptures;
 ReuseStats gReuseStats;
 size_t gReuseSize;
 u32 gReuseSequence;
+
+// RE4_GX_REUSE=3: when each KB of memory was last written, as re4gx::noteWritten was told (a count, not a time). Addresses
+// 256 MB apart share an entry: at worst a list counts as told of without a change.
+const u32 kWriteBlocks = 1u << 18;
+std::atomic<bool> gWatchWrites(false);
+std::atomic<u32> gWriteSerial(1);
+std::atomic<u32> gWritten[kWriteBlocks];
+
+struct WatchStats {
+    double lists[2][2], vertices[2][2], bytes[2][2];  // [changed][told]
+    double newLists, newVertices, stillVertices, broken, blocks, micros;
+    u32 pictures;
+};
+WatchStats gWatch;
+u32 gWatchTold;  // lines written about changes nobody told of
+
+u32 lastWritten(const u8* lo, const u8* hi)
+{
+    u32 last = 0;
+    const uintptr_t end = ((uintptr_t) hi - 1) >> 10;
+    for (uintptr_t b = (uintptr_t) lo >> 10; b <= end; b++) {
+        last = std::max(last, gWritten[b % kWriteBlocks].load(std::memory_order_relaxed));
+        gWatch.blocks++;
+    }
+    return last;
+}
 
 // The vertex bytes of the lists just read, once the jobs have written them.
 void storeCaptures()
@@ -1754,6 +1785,19 @@ void reuseNewPicture()
         return;
     }
     gReuseSequence = gSequence;
+    if (gReuseMode == 3 && ++gWatch.pictures == 120) {
+        const WatchStats& t = gWatch;
+        re4_log("GX scenery, per picture: unchanged and nothing told %.0f lists (%.0f vertices, %.0f KB converted), "
+                "unchanged but told %.0f (%.0f, %.0f KB); changed and told %.0f (%.0f), CHANGED AND NOT TOLD %.2f (%.1f); "
+                "new %.1f (%.0f), split %.1f; %.0f vertices the same for 30 pictures; all list vertices %.0f; the check "
+                "alone %.0f blocks, %.2f ms",
+                t.lists[0][0] / 120, t.vertices[0][0] / 120, t.bytes[0][0] / 1024 / 120, t.lists[0][1] / 120,
+                t.vertices[0][1] / 120, t.bytes[0][1] / 1024 / 120, t.lists[1][1] / 120, t.vertices[1][1] / 120,
+                t.lists[1][0] / 120, t.vertices[1][0] / 120, t.newLists / 120, t.newVertices / 120, t.broken / 120,
+                t.stillVertices / 120, gReuseStats.vertices / gReuseStats.pictures, t.blocks / 120,
+                t.micros / 1000 / 120);
+        gWatch = WatchStats();
+    }
     if (++gReuseStats.pictures == 600) {
         const ReuseStats& t = gReuseStats;
         re4_log("GX reuse: per picture %.0f lists, %.0f replayed, %.0f captured, %.0f with changed arrays; "
@@ -1789,7 +1833,7 @@ void reuseBegin(const u8* list, u32 size, bool be)
         const char* env = getenv("RE4_GX_REUSE");
         gReuseMode = env && *env ? atoi(env) : 0;
         re4_log("GX: converted vertices of display lists kept between pictures: %s",
-                gReuseMode == 2 ? "checked only" : gReuseMode > 0 ? "on" : "off");
+                gReuseMode == 3 ? "no, changes watched" : gReuseMode == 2 ? "checked only" : gReuseMode > 0 ? "on" : "off");
     }
     if (gReuseMode <= 0 || !chunk()) {
         return;
@@ -1816,6 +1860,15 @@ void reuseBegin(const u8* list, u32 size, bool be)
     Reuse& e = gReuse[ReuseKey{list, size, hashWords(state, n)}];
     e.lastUsed = gSequence;
     gReuseStats.lists++;
+    if (gReuseMode == 3) {
+        gWatchWrites.store(true, std::memory_order_relaxed);
+        gRun = ListRun();
+        gRun.entry = &e;
+        gRun.list = list;
+        gRun.size = size;
+        gRun.mode = kWatch;
+        return;
+    }
     if (e.pending) {
         return;
     }
@@ -1923,12 +1976,16 @@ const u8* reuseDraw(Chunk* c, const Format& f, const DrawArrays& arrays, const u
         gRun.start = gRun.end = base;
     }
     if (gRun.chunk != c || gRun.end != base) {
+        if (gRun.mode == kWatch) {
+            gWatch.broken++;
+        }
         gRun.mode = kNoReuse;
         return nullptr;
     }
     gRun.end = base + bytes;
-    if (gRun.mode == kCapture) {
+    if (gRun.mode == kCapture || gRun.mode == kWatch) {
         noteRanges(f, arrays, in, count, be);
+        gRun.vertices += count;
         return nullptr;
     }
     gRun.check->vertices += count;
@@ -1942,8 +1999,61 @@ const u8* reuseDraw(Chunk* c, const Format& f, const DrawArrays& arrays, const u
     return nullptr;
 }
 
+// RE4_GX_REUSE=3: the list just read against the picture before, and against what re4gx::noteWritten told since.
+void watchEnd()
+{
+    Reuse& e = *gRun.entry;
+    const u32 serial = gWriteSerial.load();  // (before the memory is read: a write from now on is told later)
+    const u64 listHash = hashBytes(gRun.list, gRun.size, 0), arraysHash = hashRanges(gRun.range);
+    const bool sameRanges = memcmp(e.range, gRun.range, sizeof(e.range)) == 0;
+    if (!e.valid) {
+        gWatch.newLists++;
+        gWatch.newVertices += gRun.vertices;
+    } else {
+        const auto start = std::chrono::steady_clock::now();
+        u32 last = lastWritten(gRun.list, gRun.list + gRun.size);
+        for (const Range& r : gRun.range) {
+            if (r.hi) {
+                last = std::max(last, lastWritten(r.lo, r.hi));
+            }
+        }
+        gWatch.micros += std::chrono::duration<double, std::micro>(std::chrono::steady_clock::now() - start).count();
+        const bool changed = listHash != e.listHash || !sameRanges || arraysHash != e.arraysHash;
+        const bool told = last > e.serial;
+        gWatch.lists[changed][told]++;
+        gWatch.vertices[changed][told] += gRun.vertices;
+        gWatch.bytes[changed][told] += (double) (gRun.end - gRun.start);
+        e.still = changed ? 0 : e.still + 1;
+        if (e.still >= 30) {
+            gWatch.stillVertices += gRun.vertices;
+        }
+        if (changed && !told && gWatchTold < 40) {
+            gWatchTold++;
+            int first = -1;
+            for (int i = 0; i < 12 && first < 0; i++) {
+                first = gRun.range[i].hi ? i : -1;
+            }
+            re4_log("GX scenery: a change nobody told of: list %p (%u bytes%s), %u vertices, array %d at %p%s", gRun.list,
+                    gRun.size, listHash != e.listHash ? ", changed itself" : "", gRun.vertices, first,
+                    first < 0 ? nullptr : gRun.range[first].lo, arraysHash != e.arraysHash ? ", arrays changed" : "");
+        }
+    }
+    e.listHash = listHash;
+    e.arraysHash = arraysHash;
+    memcpy(e.range, gRun.range, sizeof(e.range));
+    e.serial = serial;
+    e.valid = true;
+}
+
 void reuseEnd()
 {
+    if (gRun.mode == kWatch) {
+        if (gRun.chunk && gRun.end > gRun.start) {
+            watchEnd();
+        }
+        gRun.mode = kNoReuse;
+        return;
+    }
     if (gRun.mode != kNoReuse && gRun.chunk && gRun.end > gRun.start) {
         Reuse& e = *gRun.entry;
         if (gRun.mode == kCapture) {
@@ -1963,6 +2073,18 @@ void reuseEnd()
 }  // namespace
 
 namespace re4gx {
+
+void noteWritten(const void* p, size_t bytes)
+{
+    if (bytes == 0 || !gWatchWrites.load(std::memory_order_relaxed)) {
+        return;
+    }
+    const u32 serial = gWriteSerial.fetch_add(1) + 1;
+    const uintptr_t end = ((uintptr_t) p + bytes - 1) >> 10;
+    for (uintptr_t b = (uintptr_t) p >> 10; b <= end; b++) {
+        gWritten[b % kWriteBlocks].store(serial, std::memory_order_relaxed);
+    }
+}
 
 void finishJobs()
 {

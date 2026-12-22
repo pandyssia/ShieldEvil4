@@ -55,6 +55,9 @@ void poll();
 // Waits until the vertex jobs of the draws so far are converted (the core thread helps): before
 // memory the GP read may change (a display list recorded over it).
 void finishJobs();
+// The game (or the platform for it) wrote these bytes: the cache flushes it does for the GP, files read, ARAM copies.
+// Only noted with RE4_GX_REUSE=3, which measures whether that tells reliably what changed.
+void noteWritten(const void* p, size_t bytes);
 
 }  // namespace re4gx
 

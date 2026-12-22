@@ -1612,6 +1612,26 @@ struct GlRenderer final : GxCore {
 
   // `merge`: the merged draw call of a run that starts with `d` (DrawMerged; the XFM parts and
   // uMtx of its draws in mergeBlock).
+  // RE4_GX_CULL=2 or 3 (a check, slow): one query a draw, read before the next chunk
+  std::vector<GLuint> pixelQueries;
+  std::size_t pixelsAsked = 0;
+  void PixelsAskBegin() override {
+    if (pixelsAsked == pixelQueries.size()) {
+      GLuint q = 0;
+      glGenQueries(1, &q);
+      pixelQueries.push_back(q);
+    }
+    glBeginQuery(GL_ANY_SAMPLES_PASSED, pixelQueries[pixelsAsked++]);
+  }
+  void PixelsAskEnd() override { glEndQuery(GL_ANY_SAMPLES_PASSED); }
+  void PixelsAnswers() override {
+    for (std::size_t i = 0; i < pixelsAsked; i++) {
+      GLuint any = 0;
+      glGetQueryObjectuiv(pixelQueries[i], GL_QUERY_RESULT, &any);
+      outsideShown += any ? 1 : 0;
+    }
+    pixelsAsked = 0;
+  }
   void SubmitDraw(const Re4GxDraw &d, const void *program, const MergeCall *merge) override {
     const Program *p = static_cast<const Program *>(program);
     const ShaderKey &k = key;
@@ -3818,6 +3838,8 @@ struct GlRenderer final : GxCore {
   void RunBegin() override {
     GlRenderer &m = *this;
     m.Touched();
+    if (m.pixelsAsked)
+      m.PixelsAnswers();
     if (!m.interpPass && m.peekProgram)
       m.DeliverDepth();  // the depth maps the GPU finished since the last chunk go to the core
     if (m.stream)

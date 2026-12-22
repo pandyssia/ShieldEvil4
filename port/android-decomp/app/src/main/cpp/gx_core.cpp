@@ -4,6 +4,7 @@
 
 #include "etc2.h"
 #include "gx_mips.h"
+#include "gx_outside.h"
 #include "gx_texture.h"
 #include "tex_pack.h"
 #include "word_sharpen.h"
@@ -2646,6 +2647,13 @@ void GxCore::Run(const Re4GxChunk &chunk) {
         m.drawSizes.pictures++;
     }
   }
+  if (m.cullMode < 0) {
+    const char *v = std::getenv("RE4_GX_CULL");
+    m.cullMode = v && *v ? std::atoi(v) : 0;
+    GXLOG("GX draws beside the picture: %s", m.cullMode == 1 ? "left out" : m.cullMode > 1 ? "drawn and checked" : "drawn");
+  }
+  if (m.cullMode > 0 && !m.interpPass && ++m.outsidePictures >= 300)
+    m.LogOutside();
   if (!m.interpPass)  // (the in-between pass keeps and restores the bound textures: none swapped under it)
     m.ApplyMips();    // before RunBegin, which forgets the API's cached bindings
   // the splits of this chunk timed or not (Split): one chunk of kSplitEvery, its times counted kSplitEvery times (the
@@ -2804,6 +2812,19 @@ void GxCore::Draw(const Re4GxDraw &d, const Re4GxChunk &chunk, const MergeCall *
   if (d.indexCount == 0 || d.vertexOffset + static_cast<std::uint64_t>(d.vertexCount) * d.stride > chunk.vertexBytes ||
       d.indexOffset + d.indexCount > chunk.indexCount)
     return;
+  // beside the picture: left out before any state is made for it (the registers it changed wait for the next draw).
+  // Not when its triangles are wanted elsewhere: the real-time shadows, the in-between pictures
+  bool outside = false;
+  if (cullMode > 0 && !merge && !interpPass && !recordDraws && !shadowWanted) {
+    outsideAll++;
+    outside = Outside(d, chunk);
+    if (outside) {
+      outsideDraws++;
+      outsideVertices += d.vertexCount;
+      if (cullMode == 1)
+        return;
+    }
+  }
   // the shader: the one of the last draw while no register that shapes it changed
   if (keyDirty || d.layout != keyLayout) {
     key = MakeKey(d);
@@ -2864,7 +2885,11 @@ void GxCore::Draw(const Re4GxDraw &d, const Re4GxChunk &chunk, const MergeCall *
   if (primitive == RE4_GX_LINES)
     lineAxis = LineAxis(d, chunk);
   // the program, its constants, the textures, the vertices and the draw call
+  if (outside)
+    PixelsAskBegin();
   SubmitDraw(d, p, merge);
+  if (outside)
+    PixelsAskEnd();
   if (primitive == RE4_GX_LINES && stats.wideLineCopies && !wideLinesLogged) {
     wideLinesLogged = true;
     GXLOG("wide lines: this GPU draws lines thinner than the game asks; drawn again across them (%u copies so far)",
@@ -4104,6 +4129,49 @@ unsigned GxCore::MipsAtOnce(MipJob &job) {
   }
   MakeMips(job);
   return MakeMipped(job.width, job.height, job.level0.data(), job.lower);
+}
+
+bool GxCore::Outside(const Re4GxDraw &d, const Re4GxChunk &chunk) const {
+  const unsigned primitive = d.primitive & 0xFF;
+  // (lines and points have a width; the PSone demake moves the corners)
+  if ((xfReg[0x26] & 1) || psxOn || primitive == RE4_GX_LINES || primitive == RE4_GX_POINTS || d.stride < 12)
+    return false;
+  unsigned mtxAt = 12;
+  if (d.layout & RE4_GX_V_NORMAL)
+    mtxAt += (d.layout & RE4_GX_V_BINORMAL_TANGENT) ? 36 : 12;
+  mtxAt += ((d.layout & RE4_GX_V_COLOR0) ? 4 : 0) + ((d.layout & RE4_GX_V_COLOR1) ? 4 : 0);
+  for (int t = 0; t < 8; t++)
+    mtxAt += (d.layout & (RE4_GX_V_TEX0 << t)) ? 8 : 0;
+  // (the registers themselves: xf.viewport and xf.proj are only brought up to date for a draw)
+  GxOutsideView v;
+  v.scaleX = AsFloat(xfReg[0x1A]);
+  v.scaleY = AsFloat(xfReg[0x1B]);
+  v.centreX = AsFloat(xfReg[0x1D]) - 342.0f;
+  v.centreY = AsFloat(xfReg[0x1E]) - 342.0f;
+  for (int i = 0; i < 4; i++)
+    v.proj[i] = AsFloat(xfReg[0x20 + i]);
+  // the scissor (ApplyState's) and two pixels more for its rounding, the shader's shift by 1/12 pixel and the GPU's own
+  const float margin = cullMode == 3 ? -200.0f : 2.0f;
+  const int xoff = static_cast<int>(bp[0x59] & 0x3FF) * 2, yoff = static_cast<int>((bp[0x59] >> 10) & 0x3FF) * 2;
+  v.x0 = static_cast<float>(std::max(0, static_cast<int>((bp[0x20] >> 12) & 0x7FF) - xoff)) - margin;
+  v.y0 = static_cast<float>(std::max(0, static_cast<int>(bp[0x20] & 0x7FF) - yoff)) - margin;
+  v.x1 = static_cast<float>(std::min(kEfbWidth, static_cast<int>((bp[0x21] >> 12) & 0x7FF) - xoff + 1)) + margin;
+  v.y1 = static_cast<float>(std::min(kEfbHeight, static_cast<int>(bp[0x21] & 0x7FF) - yoff + 1)) + margin;
+  return GxDrawOutside(v, xf.posTex, chunk.vertices + d.vertexOffset, d.vertexCount, d.stride,
+                       (d.layout & RE4_GX_V_MATRIX) && mtxAt < d.stride ? static_cast<int>(mtxAt) : -1, d.matrices[0]);
+}
+
+void GxCore::LogOutside() {
+  const float n = static_cast<float>(outsidePictures);
+  if (cullMode > 1)
+    PixelsAnswers();
+  GXLOG("GX beside the picture: %.1f of %.1f draws a picture, %.0f vertices, %s", outsideDraws / n, outsideAll / n,
+        static_cast<float>(outsideVertices) / n, cullMode == 1 ? "left out" : "drawn");
+  if (cullMode > 1)
+    GXLOG("GX beside the picture, checked%s: %u of %u draws showed a pixel", cullMode == 3 ? " (border too far in)" : "",
+          outsideShown, outsideDraws);
+  outsideDraws = outsideShown = outsideAll = outsidePictures = 0;
+  outsideVertices = 0;
 }
 
 // RE4_GX_DRAW_SIZE=1: a draw of the 3D picture by the box its vertices fill on it (pixels of the game's 640 x 448) and

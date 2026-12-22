@@ -6,6 +6,7 @@
 // driver's stream refill), when that handler has returned (os_thread.cpp
 // re4_os_defer).
 #include "re4_runtime.h"
+#include "gx_internal.h"
 
 #include <stdlib.h>
 #include <string.h>
@@ -71,6 +72,7 @@ bool dma(u32 type, u32 mainAddr, u32 aramAddr, u32 length)
         memcpy(aram() + aramAddr, mem, length);
     } else {
         memcpy(mem, aram() + aramAddr, length);
+        re4gx::noteWritten(mem, length);
         // the converter's notes follow the data (event files are loaded to
         // ARAM and copied to MEM1 when the event plays)
         re4_formats_aram_copied(mem, aram() + aramAddr, length);

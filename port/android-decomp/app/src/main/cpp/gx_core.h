@@ -997,6 +997,17 @@ struct GxCore {
   // RE4_GX_DRAW_SIZE=1 (a measurement): how large and how far the picture's draws are, every 30th picture
   void NoteDrawSize(const Re4GxDraw &d, const Re4GxChunk &chunk);
   void LogDrawSizes();
+  // RE4_GX_CULL: 1 a 3D draw completely beside the picture is left out (the Shield; the picture stays the same); 2 it
+  // is drawn all the same and the GPU asked whether a pixel of it showed; 3 as 2 with a border 200 pixels too far in,
+  // so that some must show (checks the check)
+  bool Outside(const Re4GxDraw &d, const Re4GxChunk &chunk) const;
+  void LogOutside();
+  virtual void PixelsAskBegin() {}   // around a draw: did a pixel of it pass?
+  virtual void PixelsAskEnd() {}
+  virtual void PixelsAnswers() {}    // the answers so far into outsideShown
+  int cullMode = -1;                 // -1: the switch not read yet
+  unsigned outsideDraws = 0, outsideShown = 0, outsideAll = 0, outsidePictures = 0;
+  std::uint64_t outsideVertices = 0;
   struct DrawSizes {
     unsigned draws[4][7] = {}, vertices[4][7] = {};  // by distance, by size on the picture
     unsigned pictures = 0;
