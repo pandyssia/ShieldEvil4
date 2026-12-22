@@ -556,6 +556,10 @@ public final class CoreActivity extends Activity implements InputManager.InputDe
     if (!settings.contains("RE4_GX_GPTHREAD=") && "shieldtablet".equals(Build.DEVICE)) {
       coreSettings += ";RE4_GX_GPTHREAD=1";
     }
+    // and the colour stages of the shaders in floats: about 5 ms less for its GPU in a heavy view (section 25)
+    if (!settings.contains("RE4_GX_TEV_FLOAT=") && "shieldtablet".equals(Build.DEVICE)) {
+      coreSettings += ";RE4_GX_TEV_FLOAT=1";
+    }
     // the app's own folder (on the shared storage, else internal), where test switches write (RE4_AUDIO_WAV)
     AppStorage.base(this);
     // Management -> "Delete All Data" (0.99.15, PlayerWipe): the memory card and the instant save go before the core

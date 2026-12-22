@@ -1449,8 +1449,8 @@ void benchApply(const BenchStep &step) {
   optInvalidate = step.invalidate;
   optTiled = step.tiled;
   optHalfDof = step.halfDof;
-  static const int tevNormal = re4gx::gTevFloats.load();
-  re4gx::gTevFloats = step.tev >= 0 ? step.tev : tevNormal;
+  static const bool tevNormal = re4gx::gTevFloats.load();
+  re4gx::gTevFloats = step.tev >= 0 ? step.tev == 1 : tevNormal;
   optSerial++;
   if (api.setDof) api.setDof(step.dof);
   // (the benchmark measures without the real-time shadows, as before 16.11.2026: the menu's switches only)
@@ -2700,6 +2700,14 @@ bool drawGx() {
     options.invalidate = optInvalidate.load() != 0;
     options.tiledMsaa = optTiled.load() != 0;
     options.halfDof = optHalfDof.load() != 0;
+    // (once: a GPU measurement's steps set it themselves, benchApply)
+    static const bool tevSet = [] {
+      const char *v = getenv("RE4_GX_TEV_FLOAT");
+      re4gx::gTevFloats = v && *v == '1';
+      LOG("GX shaders: the TEV in %s", re4gx::gTevFloats.load() ? "floats" : "whole numbers");
+      return true;
+    }();
+    (void)tevSet;
     const char *ringEnv = getenv("RE4_GX_VERTEX_RING");
     options.vertexRing = optVertexRing.load() != 0 || (ringEnv && *ringEnv == '1');
     gx->SetOptions(options);

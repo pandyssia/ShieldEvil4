@@ -478,12 +478,13 @@ void FloatStages(std::string &out, const ShaderKey &k) {
   const auto combine = [](const std::string &a, const std::string &b, const std::string &c, const std::string &d, bool aZero,
                           bool bZero, bool cZero, bool cFull, bool dZero, unsigned bias, bool minus, unsigned scale) {
     static const char *biasStr[4] = {"", " + 128.0", " - 128.0", ""};
-    static const char *times[4] = {"", " * 2.0", " * 4.0", " * 0.5"};
+    static const char *times[4] = {"", " * 2.0", " * 4.0", ""};
     const std::string f = "(" + c + " * (1.0 / 255.0))";
     const std::string lerp = cZero ? a : cFull ? b : aZero && bZero ? a : aZero ? b + " * " + f : bZero ? a + " * (1.0 - " + f + ")"
                                                                                   : a == b ? a : "mix(" + a + ", " + b + ", " + f + ")";
     std::string v = dZero && !bias && !minus ? lerp : "(" + d + biasStr[bias] + (minus ? " - " : " + ") + lerp + ")";
-    return "(" + v + ")" + times[scale];
+    // the half rounds down, as the hardware
+    return scale == 3 ? "floor((" + v + ") * 0.5)" : "(" + v + ")" + times[scale];
   };
   for (unsigned n = 0; n < k.numStages; n++) {
     const std::uint32_t cc = k.colorEnv[n], ac = k.alphaEnv[n], order = k.order[n];
@@ -585,7 +586,7 @@ std::atomic<bool> gSoftAlpha{true};  // GxSetSoftAlpha
 
 void GxSetSoftAlpha(bool on) { gSoftAlpha.store(on); }
 
-std::string GxFragmentShader(const ShaderKey &k, int floatMode) {
+std::string GxFragmentShader(const ShaderKey &k, bool wantFloats) {
   std::string out = "#version 300 es\nprecision highp float;\nprecision highp int;\n";
   out += kPixelBlock;
   const bool psx = (k.centroid & 2) && !k.orthographic;  // as in GxVertexShader
@@ -641,7 +642,7 @@ std::string GxFragmentShader(const ShaderKey &k, int floatMode) {
     return out;
   }
   const bool fast = TevTest() == 1;
-  const bool floats = floatMode && (floatMode > 1 || !k.orthographic) && k.numIndStages == 0 && !psx && !fast;
+  const bool floats = wantFloats && k.numIndStages == 0 && !psx && !fast;
   const bool dither = (k.centroid & kKeyDither) && !k.orthographic && !psx && !fast;
   if (floats) {
     for (unsigned i = 0; i < k.numTexGens; i++)
@@ -922,8 +923,8 @@ std::string GxFragmentShader(const ShaderKey &k, int floatMode) {
            "  int dx = dp.x ^ dp.y;\n"
            "  float ditherAt = (float(((dx & 1) << 3) | ((dp.y & 1) << 2) | (dx & 2) | (dp.y >> 1)) + 0.5) / 16.0;\n"
            "  prev = floor(prev + vec4(vec3(ditherAt), 0.5));\n";
-  else if (floats && floatMode != 3)
-    out += "  prev = floor(prev + 0.5);\n";
+  else if (floats)  // (the hardware's fog rounds down)
+    Add(out, "  prev = floor(prev + vec4(vec3(%s), 0.5));\n", ((k.fog >> 1) & 7) ? "0.0" : "0.5");
   out += "  oColor = vec4(prev) / 255.0;\n";
   // destination alpha (GXSetDstAlpha) when the renderer lets the shader write it
   out += "  if (alphaRef.z >= 0) oColor.a = float(alphaRef.z) / 255.0;\n}\n";
@@ -934,10 +935,7 @@ void SetTevMath(int mode) { gTevMath = mode >= kTevMathShift && mode <= kTevMath
 
 int GetTevMath() { return gTevMath.load(); }
 
-std::atomic<int> gTevFloats{[] {
-  const char *v = std::getenv("RE4_GX_TEV_FLOAT");
-  return v && *v >= '0' && *v <= '3' ? *v - '0' : 1;
-}()};
+std::atomic<bool> gTevFloats{false};
 
 const char *TevMathName(int mode) {
   switch (mode) {
