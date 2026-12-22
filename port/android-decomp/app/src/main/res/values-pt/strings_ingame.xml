@@ -17,6 +17,8 @@
     <string name="ingame_mip_sharpest">Máxima</string>
     <string name="ingame_soft_alpha">Bordas recortadas suaves</string>
     <string name="ingame_soft_alpha_help">Bordas recortadas suaves: com MSAA, suaviza as bordas de folhas, cercas e cabelos cobrindo só parte de cada pixel. Sem MSAA não faz nada. Se algo desaparecer, desligue.</string>
+    <string name="ingame_dither">Gradientes suaves</string>
+    <string name="ingame_dither_help">Gradientes suaves: um grão fino e uniforme na luz e na névoa das cenas 3D em vez de faixas de cor visíveis. Menus e vídeos ficam como estão; as faixas próprias de uma textura permanecem. Sem efeito com o visual PSone.</string>
     <string name="ingame_picture_help">Imagem: 4:3 (GC) é o quadro do GameCube com as barras pretas; 4:3 retira as barras; 16:9 e Nativa mostram uma imagem larga (Nativa: no formato da sua tela); Esticada espalha a imagem 4:3 pela tela.</string>
     <string name="ingame_resolution_help">Resolução: com quanto detalhe o 3D do jogo é desenhado. 1× é a do GameCube; mais alta é mais nítida e exige mais da parte gráfica. Dinâmica muda sozinha para manter a velocidade, até os limites achados pelo benchmark.</string>
     <string name="ingame_msaa_help">Antisserrilhado MSAA: suaviza as bordas serrilhadas dos objetos 3D. 4× é mais suave que 2× e exige mais da parte gráfica.</string>
@@ -391,7 +393,7 @@
     <string name="ingame_filter">Filtros</string>
     <string name="ingame_filter_help">Os filtros mudam o aspeto de toda a imagem e podem ser combinados.</string>
     <string name="ingame_sharpen">Nitidez</string>
-    <string name="ingame_sharpen_help">Nitidez devolve o detalhe das texturas que fica suave quando a imagem é ampliada (principalmente nos formatos largos). Os vídeos ficam como estão.</string>
+    <string name="ingame_sharpen_help">Nitidez devolve o detalhe das texturas que fica suave quando a imagem é ampliada (principalmente nos formatos largos). Os vídeos ficam como estão. O FSR já aumenta a nitidez: com ele, basta o nível mais baixo ou nenhum.</string>
     <string name="ingame_crt">CRT</string>
     <string name="ingame_crt_help">CRT: a imagem como numa televisão antiga de tubo, com linhas, ecrã curvo e um brilho suave. Os controlos táteis e o minimapa ficam nítidos.</string>
     <string name="ingame_colour">Cor</string>

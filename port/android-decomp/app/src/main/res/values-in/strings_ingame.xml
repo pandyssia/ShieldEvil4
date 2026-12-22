@@ -17,6 +17,8 @@
     <string name="ingame_mip_sharpest">Paling tajam</string>
     <string name="ingame_soft_alpha">Tepi potongan halus</string>
     <string name="ingame_soft_alpha_help">Tepi potongan halus: saat MSAA aktif, melembutkan tepi daun, pagar, dan rambut dengan menutup sebagian tiap piksel. Tanpa MSAA tidak berpengaruh. Jika ada yang hilang, matikan.</string>
+    <string name="ingame_dither">Gradasi halus</string>
+    <string name="ingame_dither_help">Gradasi halus: butiran halus dan merata pada cahaya dan kabut adegan 3D, menggantikan pita warna yang terlihat. Menu dan video tetap sama; pita yang merupakan bagian dari tekstur tetap ada. Tidak berpengaruh dengan tampilan PSone.</string>
     <string name="ingame_picture_help">Gambar: 4:3 (GC) adalah bingkai GameCube dengan bilah hitamnya; 4:3 tanpa bilah; 16:9 dan Asli menampilkan gambar lebar (Asli: mengikuti bentuk layar Anda); Direntangkan menarik gambar 4:3 memenuhi layar.</string>
     <string name="ingame_resolution_help">Resolusi: sehalus apa 3D game digambar. 1× adalah milik GameCube; lebih tinggi lebih tajam dan lebih berat bagi grafis. Dinamis mengubahnya sendiri untuk menjaga kecepatan, sampai batas hasil benchmark.</string>
     <string name="ingame_msaa_help">Anti-aliasing MSAA: menghaluskan tepi bergerigi objek 3D. 4× lebih halus daripada 2× dan lebih berat bagi grafis.</string>
@@ -384,7 +386,7 @@
     <string name="ingame_filter">Filter</string>
     <string name="ingame_filter_help">Filter mengubah tampilan seluruh gambar dan dapat digabungkan.</string>
     <string name="ingame_sharpen">Penajaman</string>
-    <string name="ingame_sharpen_help">Penajaman mengembalikan detail tekstur yang menjadi lembut saat gambar diperbesar (terutama pada format lebar). Video tetap seperti aslinya.</string>
+    <string name="ingame_sharpen_help">Penajaman mengembalikan detail tekstur yang menjadi lembut saat gambar diperbesar (terutama pada format lebar). Video tetap seperti aslinya. FSR sudah menajamkan gambar: dengan FSR, tingkat terendah atau tanpa penajaman sudah cukup.</string>
     <string name="ingame_crt">CRT</string>
     <string name="ingame_crt_help">CRT: gambar seperti di TV tabung lama, dengan garis, layar cembung, dan cahaya lembut. Kontrol sentuh dan peta mini tetap tajam.</string>
     <string name="ingame_colour">Warna</string>

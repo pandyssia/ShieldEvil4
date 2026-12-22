@@ -22,12 +22,16 @@ on:
         type: choice
         options: [armeabi-v7a, all]
         default: armeabi-v7a
+      profile:
+        description: "Debuggable, for simpleperf on the tablet (not for players)"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
 concurrency:
-  group: android-${{ github.ref }}
+  group: android-${{ github.ref }}-${{ inputs.profile || false }}
   cancel-in-progress: true
 
 env:
@@ -63,7 +67,7 @@ jobs:
         run: |
           command -v qemu-arm-static || { sudo apt-get update && sudo apt-get install -y qemu-user-static; }
           cxx="$ANDROID_HOME/ndk/$NDK_VERSION/toolchains/llvm/prebuilt/linux-x86_64/bin/armv7a-linux-androideabi24-clang++"
-          "$cxx" -O2 -std=c++17 -mfpu=neon-vfpv4 -static -ffp-contract=off -I port/whole/runtime -I port/whole/include port/whole/tests/neon_test.cpp -o /tmp/neon_test
+          "$cxx" -O2 -std=c++17 -mfpu=neon-vfpv4 -static -ffp-contract=off -I port/whole/runtime -I port/whole/include -I port/android-decomp/app/src/main/cpp port/whole/tests/neon_test.cpp -o /tmp/neon_test
           qemu-arm-static /tmp/neon_test
 
       - name: Build the game core
@@ -71,7 +75,7 @@ jobs:
 
       - name: Build the APK
         working-directory: port/android-decomp
-        run: bash ./gradlew --no-daemon :app:assembleCoreRelease
+        run: bash ./gradlew --no-daemon :app:assembleCoreRelease ${{ inputs.profile && '-Pre4.profile' || '' }}
 
       # the file testers get: ShieldEvil4-<versionName>.apk
       - name: Name the APK
@@ -79,7 +83,7 @@ jobs:
         run: |
           version=$(sed -n "s/^ *versionName '\(.*\)'/\1/p" ../../../../../build.gradle)
           test -n "$version"
-          mv app-core-release-unsigned.apk "ShieldEvil4-$version.apk"
+          mv app-core-release-unsigned.apk "ShieldEvil4-$version${{ inputs.profile && '-profile' || '' }}.apk"
 
       # Gradle leaves a release APK unsigned
       - name: Sign the APK
@@ -111,6 +115,20 @@ jobs:
           name: ShieldEvil4-${{ github.sha }}
           path: port/android-decomp/app/build/outputs/apk/core/release/*.apk
           if-no-files-found: error
+
+      # the profiler for the tablet and the app's own unstripped libraries, with a profile build
+      - name: Collect the profiler
+        if: inputs.profile
+        run: |
+          mkdir -p /tmp/profiler/app
+          cp "$ANDROID_HOME/ndk/$NDK_VERSION/simpleperf/bin/android/arm/simpleperf" /tmp/profiler/
+          find port/android-decomp/app/build/intermediates/merged_native_libs -name '*.so' -exec cp {} /tmp/profiler/app/ \;
+      - uses: actions/upload-artifact@v7
+        if: inputs.profile
+        with:
+          name: profiler-${{ github.sha }}
+          path: /tmp/profiler
+          retention-days: 14
 
       # unstripped core libraries, to symbolize simpleperf profiles of this APK
       - uses: actions/upload-artifact@v7

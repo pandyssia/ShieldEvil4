@@ -16,6 +16,8 @@
     <string name="ingame_mip_sharpest">Máxima</string>
     <string name="ingame_soft_alpha">Bordes recortados suaves</string>
     <string name="ingame_soft_alpha_help">Bordes recortados suaves: con MSAA, suaviza los bordes de hojas, vallas y pelo cubriendo solo parte de cada píxel. Sin MSAA no hace nada. Si desaparecen cosas, desactívalo.</string>
+    <string name="ingame_dither">Degradados suaves</string>
+    <string name="ingame_dither_help">Degradados suaves: grano fino y uniforme en la luz y la niebla de las escenas 3D en lugar de bandas de color visibles. Los menús y los vídeos no cambian; las bandas propias de una textura permanecen. Sin efecto con el aspecto PSone.</string>
     <string name="ingame_picture_help">Imagen: 4:3 (GC) es el cuadro de la GameCube con sus barras negras; 4:3 quita las barras; 16:9 y Nativa muestran una imagen ancha (Nativa: con la forma de tu pantalla); Estirada extiende la imagen 4:3 por toda la pantalla.</string>
     <string name="ingame_resolution_help">Resolución: con cuánto detalle se dibuja el 3D del juego. 1× es la de GameCube; más alta es más nítida y exige más a la gráfica. Dinámica la cambia sola para mantener la velocidad, hasta los límites que halló la prueba de rendimiento.</string>
     <string name="ingame_msaa_help">Antialiasing MSAA: suaviza los bordes dentados de los objetos 3D. 4× es más suave que 2× y exige más a la gráfica.</string>
@@ -390,7 +392,7 @@
     <string name="ingame_filter">Filtros</string>
     <string name="ingame_filter_help">Los filtros cambian el aspecto de toda la imagen y se pueden combinar.</string>
     <string name="ingame_sharpen">Nitidez</string>
-    <string name="ingame_sharpen_help">Nitidez recupera el detalle de las texturas que se suaviza al ampliar la imagen (sobre todo en los formatos panorámicos). Los vídeos no cambian.</string>
+    <string name="ingame_sharpen_help">Nitidez recupera el detalle de las texturas que se suaviza al ampliar la imagen (sobre todo en los formatos panorámicos). Los vídeos no cambian. FSR ya aumenta la nitidez: con él basta el nivel más bajo o ninguno.</string>
     <string name="ingame_crt">CRT</string>
     <string name="ingame_crt_help">CRT: la imagen como en un televisor de tubo antiguo, con líneas, pantalla curva y un brillo suave. Los controles táctiles y el minimapa siguen nítidos.</string>
     <string name="ingame_colour">Color</string>

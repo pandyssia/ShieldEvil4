@@ -50,8 +50,21 @@ inline int Signed11(std::uint32_t v) {
   return (v & 0x400) ? static_cast<int>(v & 0x7FF) - 2048 : static_cast<int>(v & 0x7FF);
 }
 
+// For the maps in memory only (never in a file): a word a step. Fnv's 64-bit multiply for each of the key's bytes was
+// with the lookups about 8 % of the render thread on the Shield Tablet (677 draws a picture).
 struct KeyHash {
-  std::size_t operator()(const ShaderKey &k) const { return static_cast<std::size_t>(Fnv(&k, sizeof(k))); }
+  std::size_t operator()(const ShaderKey &k) const {
+    static_assert(sizeof(ShaderKey) % 4 == 0, "a key of whole words");
+    const auto *p = reinterpret_cast<const unsigned char *>(&k);
+    std::uint32_t h = 0x811C9DC5u;
+    for (std::size_t i = 0; i < sizeof(k); i += 4) {
+      std::uint32_t w;
+      std::memcpy(&w, p + i, 4);
+      h = (h ^ w) * 0x9E3779B1u;
+      h ^= h >> 15;
+    }
+    return h;
+  }
 };
 struct KeyEqual {
   bool operator()(const ShaderKey &a, const ShaderKey &b) const { return std::memcmp(&a, &b, sizeof(a)) == 0; }
@@ -214,7 +227,6 @@ struct GxCore {
   // the upscaler (GxRenderer::SetUpscaler, 1.1.0, gx_upscale.h): 0 off, 1 SGSR, 2 FSR; the picture shown through it
   // when its box on the screen is larger than the picture (not with the CRT, not for a movie)
   int upscaler = 0;
-  unsigned upscalePasses = 0;
   // (1.3.3) "Side edges: Mirrored" (GxRenderer::SetSideEdges): Present fills the strips beside a narrower box from the
   // picture's own edge
   std::atomic<bool> sideEdges{false};
@@ -231,6 +243,7 @@ struct GxCore {
   // 2 strong; the fog colour the game sets (GX fog, FillPixel) turned deep red by its brightness, so only what the
   // fog covers turns red
   int fogTint = 0;
+  bool dither = false;  // SetDither: the 3D's shading and fog dithered (GxFragmentShader)
   bool colourShown = false, colourFailed = false;
   // CRT (GxRenderer::SetCrt, 0.99.9): 0 off, 1 light, 2 strong; after each display copy its game lines (crtLines,
   // with the colour bleed) and their glow in pictures of their own (crtReady), from which Present draws the screen
@@ -1056,6 +1069,7 @@ struct GxCore {
   void SetCrt(int level);
   void SetColour(int mode, int level);
   void SetFogTint(int level);
+  void SetDither(bool on);
   void SetFlares(bool on);
   void SetFlareHalos(bool on);
   void SetBloom(int level);

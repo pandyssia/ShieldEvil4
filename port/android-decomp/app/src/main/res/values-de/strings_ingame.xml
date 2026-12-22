@@ -16,6 +16,8 @@
     <string name="ingame_mip_sharpest">Am schärfsten</string>
     <string name="ingame_soft_alpha">Weiche Ausschnittkanten</string>
     <string name="ingame_soft_alpha_help">Weiche Ausschnittkanten: glättet bei aktivem MSAA die Ränder von Laub, Zäunen und Haaren, indem nur ein Teil jedes Pixels bedeckt wird. Ohne MSAA ohne Wirkung. Falls etwas verschwindet, ausschalten.</string>
+    <string name="ingame_dither">Weiche Farbverläufe</string>
+    <string name="ingame_dither_help">Weiche Farbverläufe: feines, gleichmäßiges Korn in Licht und Nebel der 3D-Szenen statt sichtbarer Farbstufen. Menüs und Filme bleiben, wie sie sind; Stufen, die zu einer Textur gehören, bleiben. Ohne Wirkung mit dem PSone-Look.</string>
     <string name="ingame_picture_help">Bildformat: 4:3 (GC) ist das Bild des GameCube mit seinen schwarzen Balken; 4:3 lässt die Balken weg; 16:9 und Nativ zeigen ein breites Bild (Nativ: in der Form deines Bildschirms); Gestreckt zieht das 4:3-Bild über den Bildschirm.</string>
     <string name="ingame_resolution_help">Auflösung: wie fein das 3D des Spiels gezeichnet wird. 1× ist die des GameCube; höher ist schärfer und kostet mehr Grafikleistung. Dynamisch ändert sie selbst, um das Tempo zu halten, bis zu den Grenzen aus dem Benchmark.</string>
     <string name="ingame_msaa_help">MSAA-Kantenglättung: glättet die Treppenkanten von 3D-Objekten. 4× ist glatter als 2× und kostet mehr Grafikleistung.</string>
@@ -387,7 +389,7 @@
     <string name="ingame_filter">Filter</string>
     <string name="ingame_filter_help">Filter verändern das Aussehen des ganzen Bildes und lassen sich kombinieren.</string>
     <string name="ingame_sharpen">Nachschärfen</string>
-    <string name="ingame_sharpen_help">Nachschärfen holt Texturdetails zurück, die beim Vergrößern weich werden (vor allem in den breiten Formaten). Filme bleiben, wie sie sind.</string>
+    <string name="ingame_sharpen_help">Nachschärfen holt Texturdetails zurück, die beim Vergrößern weich werden (vor allem in den breiten Formaten). Filme bleiben, wie sie sind. FSR schärft bereits: damit genügt Aus oder Leicht.</string>
     <string name="ingame_crt">CRT</string>
     <string name="ingame_crt_help">CRT: das Bild wie auf einem alten Röhrenfernseher, mit Zeilen, gewölbtem Glas und weichem Leuchten. Touch-Tasten und Minikarte bleiben scharf.</string>
     <string name="ingame_colour">Farbe</string>

@@ -7,6 +7,7 @@
 
 #include "dsp_mix.h"
 #include "gx_hash.h"
+#include "ring_copy.h"
 #include "skin_loop.h"
 
 #include <cmath>
@@ -91,6 +92,24 @@ void skin(std::mt19937& random)
 
 }  // namespace
 
+// the vertex ring's copy: every way writes the source's bytes and nothing beside them
+static void ringCopy(std::mt19937& random)
+{
+    std::vector<uint8_t> from(3000000), to(3000200);
+    for (uint8_t& b : from) {
+        b = (uint8_t) random();
+    }
+    re4gx::RingCopier copier;
+    for (int i = 0; i < 200; i++) {
+        const size_t n = i < 100 ? random() % 300 : random() % 2900000;
+        const size_t a = random() % 64, b = random() % 64 + 16;
+        std::fill(to.begin(), to.end(), 0xA5);
+        copier.Run(to.data() + b, from.data() + a, n, (i & 1) != 0);
+        check(std::memcmp(to.data() + b, from.data() + a, n) == 0, "ring copy", i);
+        check(to[b - 1] == 0xA5 && to[b + n] == 0xA5, "ring copy beside", i);
+    }
+}
+
 int main()
 {
 #ifndef __ARM_NEON
@@ -157,6 +176,7 @@ int main()
     }
     check(seen.size() == hashes, "hash collision", (int) (hashes - seen.size()));
     skin(random);
+    ringCopy(random);
     std::printf("neon test: %zu hashes, %d differ\n", hashes, failed);
     return failed ? 1 : 0;
 }

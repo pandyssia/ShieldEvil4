@@ -20,6 +20,7 @@
 #include "gx_bench_steps.h"
 #include "gx_core.h"
 #include "gx_gl.h"
+#include "gx_gl_shader.h"
 #include "gx_selfcheck.h"
 #include "minimap_view.h"
 #include "picture_cadence.h"
@@ -732,6 +733,8 @@ struct BenchStep {
   int tiled = 0;       // GPU step d: MSAA on the tiles
   int halfDof = 1;     // GPU step e: the depth of field's blur at half the resolution
   int potato = -1;     // the Potato mode bits for the step (-1: as the menu has them; r21d, 30.10.2026)
+  int dither = -1;     // "Smooth gradients" (-1: as the menu has it)
+  int upscaler = -1;   // the upscaler (-1: as the menu has it; 0 off, 1 SGSR, 2 FSR)
 };
 struct Bench {
   std::vector<BenchStep> steps;
@@ -773,6 +776,7 @@ std::atomic<int> optCrt{0};       // the menu's CRT (CoreBridge.setCrt: 0 off, 1
 std::atomic<int> optShadows{0};  // real-time shadows (CoreBridge.setShadows, RealtimeShadows.java)
 std::atomic<int> optBloom{0};     // the menu's bloom (CoreBridge.setBloom, 0.99.13: 0 off, 1 light, 2 strong; or RE4_GX_BLOOM)
 std::atomic<int> optColour{0};    // the menu's colour (CoreBridge.setColour: mode * 4 + level; or RE4_GX_COLOUR=M,L)
+std::atomic<int> optDither{0};     // the menu's "Smooth gradients" (CoreBridge.setDither, GxRenderer::SetDither; or RE4_GX_DITHER)
 std::atomic<int> optBloodMist{0}; // the menu's Blood Mist (CoreBridge.setBloodMist, 1.3.0: 0 off, 1 light, 2 strong; or RE4_GX_FOG_TINT)
 std::atomic<int> optPsx{0};       // the menu's PSone demake (CoreBridge.setPsx; or RE4_GX_PSX=1)
 // HD textures of the player's pack (CoreBridge.setTexturePack, port/docs/textur-lader-plan.md): the open pack (null:
@@ -1372,9 +1376,12 @@ void startWarm(const std::string &cache, const std::string &list, std::uint32_t 
       LOG("GX programs made ahead: not possible (%s, EGL error 0x%x); each at its first draw", problem, eglGetError());
     } else {
       const re4gx::GxWarmResult r = re4gx::WarmProgramCache(cache, list, centroid, nullptr);
-      LOG("GX programs made ahead on a thread of its own: %u keys (%u from the app's list), %u linked, %u had a "
-          "binary, %u failed, %u old files removed, %.0f ms",
-          r.keys, r.listed, r.linked, r.had, r.failed, r.stale, r.ms);
+      if (r.known)
+        LOG("GX programs made ahead: done at an earlier start (%.0f ms to see it)", r.ms);
+      else
+        LOG("GX programs made ahead on a thread of its own: %u keys (%u from the app's list), %u linked, %u had a "
+            "binary, %u failed, %u old files removed, %.0f ms",
+            r.keys, r.listed, r.linked, r.had, r.failed, r.stale, r.ms);
       eglMakeCurrent(display, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
     }
     // (not eglTerminate: the app's own context lives on the same display)
@@ -1453,7 +1460,8 @@ void benchTick(std::chrono::steady_clock::time_point now) {
       // The runs before (Retroid, 19.10.2026): MSAA 2x +74 % work, the depth of field +19 %
       // (at the half resolution the same), 8x anisotropy and step b nothing measurable, the same
       // setting twice up to 5 % apart; 4x at scale 3: 24 pictures/s.
-      // "S/M/A/D/I/T/H,..." names other steps (I: copy targets forgotten, T: MSAA on the tiles,
+      // "S/M/A/D/I/T/H/P/G/U,..." names other steps (P: Potato mode bits, G: smooth gradients, U: the upscaler;
+      // -1 as the menu has them) (I: copy targets forgotten, T: MSAA on the tiles,
       // H: the depth of field at half the resolution, 1 when left out)
       bench.steps = {{6, 1, 1, 0}, {6, 1, 1, 1}, {6, 2, 8, 1}, {6, 4, 8, 1}, {4, 4, 8, 1}, {6, 1, 1, 0}};
     } else {
@@ -1469,6 +1477,8 @@ void benchTick(std::chrono::steady_clock::time_point now) {
         if (at[used] == '/' && std::sscanf(at + used, "/%d%n", &step.tiled, &more) == 1) used += more;
         if (at[used] == '/' && std::sscanf(at + used, "/%d%n", &step.halfDof, &more) == 1) used += more;
         if (at[used] == '/' && std::sscanf(at + used, "/%d%n", &step.potato, &more) == 1) used += more;
+        if (at[used] == '/' && std::sscanf(at + used, "/%d%n", &step.dither, &more) == 1) used += more;
+        if (at[used] == '/' && std::sscanf(at + used, "/%d%n", &step.upscaler, &more) == 1) used += more;
         bench.steps.push_back(step);
         at += used;
         if (*at == ',') at++;
@@ -1579,7 +1589,7 @@ void benchTick(std::chrono::steady_clock::time_point now) {
   LOG("GPU bench %d/%zu: scale %s, %d samples%s, anisotropy %.0f, depth of field %s%s, copy targets forgotten %s%s: "
       "GPU %s per picture, "
       "present %s, %.1f pictures/s, %.1f presents/s, renderer CPU %.1f ms, GPU clock %s, load %s, "
-      "work (load x clock) %s, GPU behind %s, %.0f draws per picture",
+      "work (load x clock) %s, GPU behind %s, %.0f draws per picture, smooth gradients %d, upscaler %d",
       bench.index + 1, bench.steps.size(), ScaleName(infoScale.load()).c_str(), gx->Samples(),
       gx->Samples() > 1 ? (gx->TiledMsaa() ? tiles : " in own buffers") : "", gx->Anisotropy(),
       step.dof ? "on" : "off",
@@ -1588,7 +1598,7 @@ void benchTick(std::chrono::steady_clock::time_point now) {
       step.potato < 0 ? "" : step.potato == 0 ? ", Potato mode off" : PotatoName(step.potato).c_str(),
       gpu, present, pictures, secs > 0 ? (s.presents - bench.at.presents) / secs : 0.0,
       bench.runCount ? bench.runMs / bench.runCount : 0.0, clock, busy, work, behind,
-      chunks ? static_cast<double>(s.draws - bench.at.draws) / chunks : 0.0);
+      chunks ? static_cast<double>(s.draws - bench.at.draws) / chunks : 0.0, step.dither, step.upscaler);
   bench.measuring = false;
   bench.index++;
   if (bench.index >= static_cast<int>(bench.steps.size())) {
@@ -2731,7 +2741,9 @@ bool drawGx() {
     if (cached && programList && *programList) gx->SetProgramList(programList);
     // (GL's programs on a thread of its own; the Vulkan renderer keeps its SPIR-V and pipelines itself)
     if (cached && !vulkan)
-      startWarm(cache, programList ? programList : "", gx->Samples() > 1 && options.centroid ? (options.softAlpha ? 5u : 1u) : 0u);
+      startWarm(cache, programList ? programList : "",
+                (gx->Samples() > 1 && options.centroid ? (options.softAlpha ? 5u : 1u) : 0u) |
+                    (optDither.load() ? re4gx::kKeyDither : 0u));
     int maxSamples = 1;
     float maxAnisotropy = 1.0f;
     if (vulkan) {
@@ -2864,7 +2876,10 @@ bool drawGx() {
   static const int sharpenEnv = getenv("RE4_GX_SHARPEN") ? atoi(getenv("RE4_GX_SHARPEN")) : 0;
   gx->SetSharpen(sharpenEnv > 0 ? sharpenEnv : optSharpen.load());
   static const char *upscalerEnv = getenv("RE4_GX_UPSCALER");
-  gx->SetUpscaler(upscalerEnv && *upscalerEnv ? atoi(upscalerEnv) : optUpscaler.load());
+  const bool benchUpscaler = bench.index >= 0 && bench.steps[static_cast<size_t>(bench.index)].upscaler >= 0;
+  gx->SetUpscaler(benchUpscaler                  ? bench.steps[static_cast<size_t>(bench.index)].upscaler
+                  : upscalerEnv && *upscalerEnv ? atoi(upscalerEnv)
+                                                : optUpscaler.load());
   // "Sharper menu text" (1.0.0): RE4_WORD_SHARPEN=0/1 wins over the menu
   static const char *wordsEnv = getenv("RE4_WORD_SHARPEN");
   gx->SetWordSharpen(wordsEnv && *wordsEnv ? *wordsEnv == '1' : optSharperText.load() != 0);
@@ -2943,6 +2958,11 @@ bool drawGx() {
     gx->SetColour(colour / 4, colour % 4);
   static const int bloodMistEnv = getenv("RE4_GX_FOG_TINT") ? atoi(getenv("RE4_GX_FOG_TINT")) : 0;
   gx->SetFogTint(bloodMistEnv > 0 ? bloodMistEnv : optBloodMist.load());
+  static const char *ditherEnv = getenv("RE4_GX_DITHER");  // 0 / 1 wins over the menu
+  const BenchStep *benchStep = bench.index >= 0 ? &bench.steps[static_cast<size_t>(bench.index)] : nullptr;
+  gx->SetDither(benchStep && benchStep->dither >= 0 ? benchStep->dither == 1
+                : ditherEnv && *ditherEnv           ? *ditherEnv == '1'
+                                                    : optDither.load() != 0);
   static const bool flaresEnv = getenv("RE4_GX_FLARES") && *getenv("RE4_GX_FLARES") == '1';
   gx->SetFlares(optFlares.load() != 0 || flaresEnv);
   gx->SetFlareHalos(optFlares.load() != 1);
@@ -3460,6 +3480,9 @@ bool drawGx() {
       sample.waitMs = gxRunWaitMs;
       sample.gpuUs = st.gpuMicros;  // (0.99.14) the GPU's time a picture: Vulkan's timestamps, GL's timer queries
       sample.gpuPictures = st.gpuTimed;
+      sample.presentUs = st.presentMicros;  // the way to the screen (upscaler, CRT, side edges): GPU time of its own
+      sample.presentTimed = st.presentTimed;
+      sample.presents = st.presents;
       sample.loadUs = st.loadUs;    // HD textures, shaders and pipelines made on this thread
       sample.pauses = smoothPacer.Offs();
       // (60 FPS given up for this renderer, smoothTooSlow: judged as 30 a second, as it then runs)
@@ -3516,6 +3539,21 @@ bool drawGx() {
             (s.stateChanges - gxWork.stateChanges) / n, s.streamWaits - gxWork.streamWaits,
             s.streamSwitches - gxWork.streamSwitches, s.streamSplits - gxWork.streamSplits,
             s.ringWaits - gxWork.ringWaits, gpu);
+        // the way to the screen (Present, once a refresh) and the options that decide the GPU's load, so that every
+        // window of a log can be compared on its own
+        const unsigned shownTimed = s.presentTimed - gxWork.presentTimed, shown = s.presents - gxWork.presents;
+        char present[32] = "not measured";
+        if (shownTimed)
+          std::snprintf(present, sizeof(present), "%.2f ms", (s.presentMicros - gxWork.presentMicros) / 1000.0 / shownTimed);
+        LOG("GX present: %u refreshes, GPU %s each; upscaler %u pictures, %u shown again", shown, present,
+            s.upscalePasses - gxWork.upscalePasses, s.upscaleKept - gxWork.upscaleKept);
+        LOG("GX menu settings: r%03x, screen %dx%d, scale %sx, %d samples, anisotropy %.0f, mip bias %.2f, format %d, upscaler %d, "
+            "fxaa %d, sharpen %d, crt %d, dof %d, bloom %d, flares %d, shadows %d, smooth gradients %d, 60 FPS %d, vertex "
+            "ring %d%s",
+            static_cast<unsigned>(frame.room), width, height, ScaleName(gx->Halves()).c_str(), gx->Samples(),
+            gx->Anisotropy(), optMipBias.load() / 4.0, optAspect.load(), optUpscaler.load(), optFxaa.load(),
+            optSharpen.load(), optCrt.load(), optDof.load(), optBloom.load(), optFlares.load(), optShadows.load(),
+            optDither.load(), optSmooth.load(), optVertexRing.load(), heatText().c_str());
         // the render thread's processor time in Run: about the run time when the thread computes
         // (driver calls), less when it waits for the GPU; and the kind of core it got
         const int cpu = sched_getcpu();
@@ -4908,6 +4946,13 @@ extern "C" JNIEXPORT void JNICALL Java_com_ast_re4decomp_CoreBridge_setColour(JN
   const int m = mode < 0 || mode > 2 ? 0 : mode, l = level >= 2 ? 2 : 1;
   if (optColour.exchange(m * 4 + l) != m * 4 + l)
     LOG("colour: %s, %s", m == 1 ? "warm film" : m == 2 ? "survival horror" : "off", l == 2 ? "strong" : "light");
+}
+
+// "Smooth gradients" (the menu; GxRenderer::SetDither): the 3D's shading and fog dithered.
+extern "C" JNIEXPORT void JNICALL Java_com_ast_re4decomp_CoreBridge_setDither(JNIEnv *, jclass, jboolean on) {
+  const int want = on ? 1 : 0;
+  if (optDither.exchange(want) != want)
+    LOG("smooth gradients (dither) %s", want ? "on" : "off");
 }
 
 // Blood Mist (the menu, 1.3.0, the project owner: "Ja, Blood Mist"; GxRenderer::SetFogTint): the game's fog turned

@@ -489,8 +489,9 @@ void GxCore::XfWrite(std::uint32_t address, const std::uint32_t *words, std::uin
       XfMemToBlock(a);
     } else if (a >= 0x1000 && a < 0x1058) {
       const std::uint32_t r = a - 0x1000;
+      const bool changed = xfReg[r] != words[i];
       xfReg[r] = words[i];
-      if (r == 0x09 || (r >= 0x0E && r <= 0x12) || r == 0x26 || r >= 0x3F)
+      if (changed && (r == 0x09 || (r >= 0x0E && r <= 0x12) || r == 0x26 || r >= 0x3F))
         keyDirty = true;
       if (r >= 0x20 && r <= 0x26)
         projection = true;
@@ -553,6 +554,8 @@ ShaderKey GxCore::MakeKey(const Re4GxDraw &d) {
     k.centroid |= 4;
   if (psxOn && !(xfReg[0x26] & 1))
     k.centroid |= 2;  // PSone demake: the 3D draws only (ShaderKey::centroid bit 1)
+  else if (dither && !(xfReg[0x26] & 1) && api == GxApi::kGl)
+    k.centroid |= kKeyDither;
   k.layout = d.layout;
   k.numChans = xfReg[0x09] & 3;
   k.numTexGens = std::min(8u, xfReg[0x3F] & 15);
@@ -1581,6 +1584,8 @@ void GxCore::SetColour(int mode, int level) {
   this->colourStrength = level >= 2 ? 1.0f : 0.5f;
 }
 void GxCore::SetFogTint(int level) { this->fogTint = level < 0 ? 0 : level > 2 ? 2 : level; }
+
+void GxCore::SetDither(bool on) { this->dither = on; }
 void GxCore::SetFlares(bool on) { this->flaresOn = on; }
 void GxCore::SetFlareHalos(bool on) { this->flareHalos = on; }
 void GxCore::SetBloom(int level) { this->bloomLevel = level < 0 ? 0 : level > 2 ? 2 : level; }

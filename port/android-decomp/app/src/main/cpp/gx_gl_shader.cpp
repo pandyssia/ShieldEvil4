@@ -377,7 +377,9 @@ int TevTest() {
   return mode;
 }
 
-std::string Regular(const char *comp, unsigned bias, unsigned op, unsigned scale) {
+// `dither`: the rounding bias is the shader's tevBias (0..255 by the pixel's place, 128 with the dither off) instead of
+// 128. A value that needs no rounding (a multiple of 256) stays the same with any bias.
+std::string Regular(const char *comp, unsigned bias, unsigned op, unsigned scale, bool dither = false) {
   static const char *biasStr[4] = {"", " + 128", " - 128", ""};
   static const char *left[4] = {"", " << 1", " << 2", ""};
   static const char *times[4] = {"", " * 2", " * 4", ""};
@@ -388,7 +390,9 @@ std::string Regular(const char *comp, unsigned bias, unsigned op, unsigned scale
   const std::string d = "((tevin_d." + c + biasStr[bias] + ")" + left[scale] + ")";
   const std::string a = "tevin_a." + c, diff = "(tevin_b." + c + " - tevin_a." + c + ")",
                     factor = "(tevin_c." + c + " + (tevin_c." + c + " >> 7))";
-  const char *round = scale != 3 ? (op ? " + 127" : " + 128") : "";
+  const char *round = scale == 3 ? "" : dither ? (op ? " + tevBias - 1" : " + tevBias") : op ? " + 127" : " + 128";
+  const char *roundF = scale == 3 ? "" : dither ? (op ? " + float(tevBias) - 1.0" : " + float(tevBias)")
+                       : op ? " + 127.0" : " + 128.0";
   std::string rounded;
   if (TevTest() == 1)
     return "((" + d + (op ? " - " : " + ") + "((" + a + times[scale] + ") + ((" + diff + " * tevin_c." + c + times[scale] +
@@ -400,7 +404,7 @@ std::string Regular(const char *comp, unsigned bias, unsigned op, unsigned scale
   case kTevMathFloat: {
     const std::string f = vec ? "vec3" : "float", i = vec ? "ivec3" : "int";
     rounded = i + "(floor(((" + f + "(" + a + ") * 256.0 + " + f + "(" + diff + ") * " + f + "(" + factor + "))" +
-              timesF[scale] + (scale != 3 ? (op ? " + 127.0" : " + 128.0") : "") + ") / 256.0))";
+              timesF[scale] + roundF + ") / 256.0))";
     break;
   }
   case kTevMathBroken16: {
@@ -550,6 +554,16 @@ std::string GxFragmentShader(const ShaderKey &k) {
               : "  ivec4 ras0 = ivec4(round(clamp(vColor0, 0.0, 1.0) * 255.0));\n";
   out += fast ? "  ivec4 ras1 = ivec4(clamp(vColor1, 0.0, 1.0) * 255.0);\n"
               : "  ivec4 ras1 = ivec4(round(clamp(vColor1, 0.0, 1.0) * 255.0));\n";
+  // "Smooth gradients" (kKeyDither): the shading, the stages' rounding and the fog of the 3D dithered.
+  // An ordered 4 x 4 pattern of the middles of sixteenths; whole values stay as they are. Not 2D (the HUD, menus, the movies' colour conversion) and not alpha (tests)
+  const bool dither = (k.centroid & kKeyDither) && !k.orthographic && !psx && !fast;
+  if (dither)
+    out += "  ivec2 dp = ivec2(gl_FragCoord.xy) & 3;\n"
+           "  int dx = dp.x ^ dp.y;\n"
+           "  float ditherAt = (float(((dx & 1) << 3) | ((dp.y & 1) << 2) | (dx & 2) | (dp.y >> 1)) + 0.5) / 16.0;\n"
+           "  ras0.rgb = ivec3(clamp(vColor0.rgb, 0.0, 1.0) * 255.0 + ditherAt);\n"
+           "  ras1.rgb = ivec3(clamp(vColor1.rgb, 0.0, 1.0) * 255.0 + ditherAt);\n"
+           "  int tevBias = int(ditherAt * 256.0);\n";
   for (unsigned i = 0; i < k.numTexGens; i++)
     Add(out,
         "  ivec2 fixuv%u = ivec2((vTex%u.z == 0.0 ? vTex%u.xy : vTex%u.xy / vTex%u.z) * coordSize[%u].xy * "
@@ -656,7 +670,7 @@ std::string GxFragmentShader(const ShaderKey &k) {
       if (b == 3)
         v = std::string("(tevin_d.rgb + ") + kColorCompare[op | scale << 1] + ")";
       else
-        v = Regular("rgb", b, op, scale);
+        v = Regular("rgb", b, op, scale, dither);
       if (fast && !clampOut)
         Add(out, "    %s.rgb = %s;\n", kDest[dest], v.c_str());
       else
@@ -768,7 +782,9 @@ std::string GxFragmentShader(const ShaderKey &k) {
              "    fogCol = mix(fogCol, vec3(fogRed, fogRed * 0.32, fogRed * 0.42),\n"
              "                 fogParam[1].w * smoothstep(0.2, 0.85, fog));\n"
              "  }\n";
-      if (gTevMath.load() == kTevMathShift || gTevMath.load() == kTevMathBroken16)
+      if (dither)
+        out += "  prev.rgb = ivec3(mix(vec3(prev.rgb), round(fogCol), fog) + ditherAt);\n";
+      else if (gTevMath.load() == kTevMathShift || gTevMath.load() == kTevMathBroken16)
         out += "  prev.rgb = (prev.rgb * (256 - ifog) + ivec3(round(fogCol)) * ifog) >> 8;\n";
       else // the same numbers without prev * 256 (SetTevMath)
         out += "  prev.rgb += ((ivec3(round(fogCol)) - prev.rgb) * ifog) >> 8;\n";

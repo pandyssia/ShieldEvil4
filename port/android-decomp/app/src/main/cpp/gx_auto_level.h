@@ -66,6 +66,9 @@ public:
     double waitMs = 0.0;               // ms the render thread waited for the GPU in its Runs so far
     unsigned long long gpuUs = 0;      // the GPU's time of the pictures it measured (GxStats::gpuMicros)
     unsigned gpuPictures = 0;          // and their number (GxStats::gpuTimed; 0: not measured on this device)
+    unsigned long long presentUs = 0;  // the GPU's time of the presents it measured (GxStats::presentMicros),
+    unsigned presentTimed = 0;         // their number (GxStats::presentTimed)
+    unsigned presents = 0;             // and all presents so far (GxStats::presents, one a refresh)
     unsigned long long loadUs = 0;     // the render thread's loading so far (GxStats::loadUs)
     unsigned pauses = 0;               // the 60 FPS pacer's pauses so far (SmoothPacer::Offs)
     bool sixty = false;                // 60 FPS is on and not given up for this renderer (a picture's time 16.7 ms
@@ -156,7 +159,8 @@ public:
       return level_;
     }
     // a counter that went back: a new renderer's statistics; the window starts anew from here
-    if (windowOpen_ && (s.behindChecks < at_.behindChecks || s.gpuPictures < at_.gpuPictures || s.loadUs < at_.loadUs ||
+    if (windowOpen_ && (s.behindChecks < at_.behindChecks || s.gpuPictures < at_.gpuPictures ||
+                        s.presentTimed < at_.presentTimed || s.presents < at_.presents || s.loadUs < at_.loadUs ||
                         s.dropped < at_.dropped || s.pauses < at_.pauses || s.waitMs < at_.waitMs))
       windowOpen_ = false;
     if (!windowOpen_) {
@@ -186,6 +190,14 @@ public:
       // 450 ms at 30 pictures a second, 19.10.2026): not measured
       if (f.gpu * gpuPictures > seconds * 1000.0 * 1.25)
         f.gpu = -1.0;
+    }
+    // the way to the screen (the upscaler, the CRT) is GPU time as well, but of the screen's pixels: a lower level
+    // does not shrink it. Per picture: a present's time by the presents a Run (behindChecks counts the Runs)
+    const unsigned presentTimed = s.presentTimed - at_.presentTimed, presents = s.presents - at_.presents;
+    if (f.gpu >= 0.0 && checks && presentTimed) {
+      const double each = static_cast<double>(s.presentUs - at_.presentUs) / 1000.0 / presentTimed;
+      if (each * presents <= seconds * 1000.0 * 1.25)  // (as above: a timer to trust)
+        f.present = each * presents / checks;
     }
     f.load = static_cast<double>(s.loadUs - at_.loadUs) / 1000.0;
     f.pauses = s.pauses - at_.pauses;
@@ -236,7 +248,7 @@ public:
       return level_;
     }
     const bool late = f.rate < kSlow || f.dropped > kDroppedDown || f.pauses > 0 || pausedShare >= kPausedShare;
-    const bool gpuLimit = f.gpu >= 0.0 ? f.gpu >= kGpuSlow * f.budget : f.behind >= kBehindDown || f.wait >= kWaitDown;
+    const bool gpuLimit = f.gpu >= 0.0 ? f.gpu + f.present >= kGpuSlow * f.budget : f.behind >= kBehindDown || f.wait >= kWaitDown;
     if (late && !gpuLimit) {
       // late pictures with the GPU not at its limit: the processor or the render thread, not the resolution
       good_ = bad_ = 0;
@@ -291,10 +303,12 @@ public:
     else if (!smooth && f.behind >= behindUp) {
       std::snprintf(reason, sizeof(reason), "the GPU behind (%.1f or more without 60 FPS)", behindUp);
       no = reason;
-    } else if (f.gpu >= 0.0 && level_ < top_ && f.gpu * Pixels(level_ + 1) / Pixels(level_) > kGpuUp * f.budget) {
+    } else if (f.gpu >= 0.0 && level_ < top_ &&
+               f.gpu * Pixels(level_ + 1) / Pixels(level_) + f.present > kGpuUp * f.budget) {
       std::snprintf(reason, sizeof(reason),
                     "no room for %s: about %.1f ms a picture there (%.1f here), more than %.0f %% of %.1f ms",
-                    Name(level_ + 1).c_str(), f.gpu * Pixels(level_ + 1) / Pixels(level_), f.gpu, kGpuUp * 100.0,
+                    Name(level_ + 1).c_str(), f.gpu * Pixels(level_ + 1) / Pixels(level_) + f.present, f.gpu + f.present,
+                    kGpuUp * 100.0,
                     f.budget);
       no = reason;
     }
@@ -411,7 +425,7 @@ public:
 
 private:
   struct Figures {
-    double rate = 0.0, behind = 0.0, dropped = 0.0, wait = 0.0, gpu = -1.0, budget = kPicture30, load = 0.0;
+    double rate = 0.0, behind = 0.0, dropped = 0.0, wait = 0.0, gpu = -1.0, present = 0.0, budget = kPicture30, load = 0.0;
     unsigned pauses = 0;
     double paused = 0.0;  // the window's share with 60 FPS paused (or given up for this renderer)
     bool sixty = false;
@@ -449,8 +463,8 @@ private:
   std::string Describe(const Figures &f, bool smooth) const {
     char gpu[96];
     if (f.gpu >= 0.0)
-      std::snprintf(gpu, sizeof(gpu), "the GPU %.1f ms a picture (%.0f %% of %.1f)", f.gpu, f.gpu * 100.0 / f.budget,
-                    f.budget);
+      std::snprintf(gpu, sizeof(gpu), "the GPU %.1f ms a picture, %.1f of it to the screen (%.0f %% of %.1f)", f.gpu + f.present,
+                    f.present, (f.gpu + f.present) * 100.0 / f.budget, f.budget);
     else
       std::snprintf(gpu, sizeof(gpu), "the GPU's time not measured, its fences %.1f chunks behind", f.behind);
     char sixty[48];

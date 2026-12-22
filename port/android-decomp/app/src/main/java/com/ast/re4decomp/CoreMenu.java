@@ -1652,9 +1652,15 @@ final class CoreMenu extends Dialog {
     graphicChoices(outputRow, R.string.ingame_output_res, CoreActivity.OUTPUT_RES, new String[] {s(R.string.ingame_native),
         "1080p", "900p", "720p"}, new int[] {0, 1080, 900, 720}, 0, Integer.MAX_VALUE);
     // "Upscaler" (1.1.0): SGSR or FSR instead of the plain stretch when the picture is smaller than its box
-    graphicChoices(outputRow, R.string.ingame_upscaler, UPSCALER, new String[] {s(R.string.ingame_off),
+    // greyed out with the CRT filter, which draws the screen itself (Present) and leaves the upscaler out
+    into = outputRow;
+    final Button upscaler = choices(R.string.ingame_upscaler, new String[] {s(R.string.ingame_off),
         s(R.string.ingame_upscaler_sgsr), s(R.string.ingame_upscaler_fsr)},  // (the order as cost: light, strong)
-        new int[] {0, 1, 2}, 0, Integer.MAX_VALUE);
+        new int[] {0, 1, 2}, graphics.getInt(UPSCALER, 0), Integer.MAX_VALUE, 3, false, 0, value -> {
+          graphics.edit().putInt(UPSCALER, value).apply(); host.graphicsChanged(); showGraphics();
+        })[0];
+    into = null;
+    upscaler.setEnabled(crtLevel(graphics) == 0);
     under(outputRow, R.string.ingame_output_res_help, R.string.ingame_upscaler_help);
     LinearLayout filtering = labelledOptions(R.string.ingame_side_filtering);
     MenuLayout.Buttons aaRow = buttonsRow(filtering);
@@ -1664,10 +1670,15 @@ final class CoreMenu extends Dialog {
       graphics.edit().putBoolean("fxaa", on).apply(); CoreBridge.setFxaa(on);
     });
     under(aaRow, R.string.ingame_msaa_help, R.string.ingame_fxaa_help);
-    toggle(buttonsRow(filtering), R.string.ingame_soft_alpha, graphics.getBoolean("softAlpha", false), on -> {
+    MenuLayout.Buttons smoothRow = buttonsRow(filtering);
+    toggle(smoothRow, R.string.ingame_soft_alpha, graphics.getBoolean("softAlpha", false), on -> {
       graphics.edit().putBoolean("softAlpha", on).apply(); CoreBridge.setSoftAlpha(on);
     });
-    underLast(filtering, R.string.ingame_soft_alpha_help);
+    // "Smooth gradients": the 3D's shading and fog dithered (GxRenderer::SetDither)
+    toggle(smoothRow, R.string.ingame_dither, graphics.getBoolean("dither", false), on -> {
+      graphics.edit().putBoolean("dither", on).apply(); CoreBridge.setDither(on);
+    });
+    under(smoothRow, R.string.ingame_soft_alpha_help, R.string.ingame_dither_help);
     MenuLayout.Buttons textureRow = buttonsRow(filtering);
     graphicChoices(textureRow, R.string.ingame_texture_filter, "anisotropy", new String[] {"Bilinear",
         "Trilinear", "2× anisotropic", "4× anisotropic",
@@ -1769,6 +1780,7 @@ final class CoreMenu extends Dialog {
     selector(filterRow, R.string.ingame_crt, texts(sharpenLabels), crtLevel(graphics), 0, next -> {
       graphics.edit().putInt(CRT_LEVEL, next).apply();
       CoreBridge.setCrt(next);
+      upscaler.setEnabled(next == 0);
     });
     under(filterRow, R.string.ingame_sharpen_help, R.string.ingame_crt_help);
     // the colour (wish of the project owner, 11.11.2026): its look (off, warm film, survival horror) and beside it

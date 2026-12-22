@@ -25,6 +25,8 @@
     <string name="ingame_mip_sharpest">Sharpest</string>
     <string name="ingame_soft_alpha">Smooth cutout edges</string>
     <string name="ingame_soft_alpha_help">Smooth cutout edges: with MSAA on, softens the edges of leaves, fences and hair by covering only part of each pixel. Does nothing without MSAA. If things disappear, turn it off.</string>
+    <string name="ingame_dither">Smooth gradients</string>
+    <string name="ingame_dither_help">Smooth gradients: fine, even grain in the light and fog of the 3D scenes instead of visible colour bands. Menus and movies stay as they are; bands that are part of a texture remain. No effect with the PSone look.</string>
     <string name="ingame_picture_help">Picture: 4:3 (GC) is the GameCube’s frame with its black bars; 4:3 leaves the bars out; 16:9 and Native show a wide picture (Native: the shape of your screen); Stretched pulls the 4:3 picture across the screen.</string>
     <string name="ingame_resolution_help">Resolution: how finely the game’s 3D is drawn. 1× is the GameCube’s own; higher is sharper and costs more graphics work. Dynamic changes it by itself to keep the speed, up to the limits the benchmark found.</string>
     <string name="ingame_msaa_help">MSAA anti-aliasing: smooths the jagged edges of 3D objects. 4× is smoother than 2× and costs more graphics work.</string>
@@ -405,7 +407,7 @@
     <string name="ingame_filter">Filter</string>
     <string name="ingame_filter_help">Filters change the look of the whole picture and can be combined.</string>
     <string name="ingame_sharpen">Sharpen</string>
-    <string name="ingame_sharpen_help">Sharpen brings back texture detail that gets soft when the picture is enlarged (mostly in the wide formats). Movies stay as they are.</string>
+    <string name="ingame_sharpen_help">Sharpen brings back texture detail that gets soft when the picture is enlarged (mostly in the wide formats). Movies stay as they are. FSR already sharpens: with it, Off or Light is enough.</string>
     <string name="ingame_crt">CRT</string>
     <string name="ingame_crt_help">CRT: the picture as an old tube TV showed it, with lines, a curved screen and a soft glow. The touch controls and the minimap stay sharp.</string>
     <string name="ingame_colour">Colour</string>

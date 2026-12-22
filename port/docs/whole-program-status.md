@@ -40,6 +40,10 @@ plan: `port/docs/shield-k1/`. One new patch (0281); `src/` and `include/` are un
   versionCode 150. App ID, data folder and file formats unchanged.
 - **Menu (17 Dec 2026):** the renderer selection and the Vulkan options are removed from the menu, the app always
   uses OpenGL ES (the Vulkan code stays in the project); every row has a ? button (Y on the controller) that opens the explanations of its options below it, one at a time.
+- **Tuning (22 Dec 2026, branch `shield-tuning`):** upscaler drawn once per game picture and with the right picture size
+  after a scale change; Dynamic resolution counts the screen passes; menu option "Smooth gradients" (dither, off by
+  default, OpenGL ES); shader preparation skipped at a start when an earlier one completed; profile build and log lines.
+  Measured on the tablet: `port/docs/shield-k1/findings.md` section 22.
 - **Measurement (14 Dec 2026):** the GX layer above command reading cost the game thread 9–11 ms per frame in the slow
   r100 view; hence the separate thread. The measuring switches exist only in the test branches
   `shield-gx-null-test`, `shield-gx-putpath` and `shield-gp-thread`.

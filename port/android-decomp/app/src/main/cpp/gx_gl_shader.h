@@ -11,6 +11,8 @@ namespace re4gx {
 
 // Everything that changes the generated code. Unused fields stay zero so
 // equal states compare equal byte for byte.
+inline constexpr unsigned kKeyDither = 8;  // ShaderKey::centroid
+
 struct ShaderKey {
   // vertex
   std::uint32_t layout;       // Re4GxLayout bits of the draw
@@ -37,7 +39,8 @@ struct ShaderKey {
   // both
   // bit 0: the varyings at a covered sample (MSAA, GxOptions::centroid); bit 1: PSone demake (GxRenderer::SetPsx,
   // perspective draws only: corners on a 320-wide grid, textures without perspective correction). One field for
-  // both keeps the key's size, and with it the program cache's key files.
+  // both keeps the key's size, and with it the program cache's key files. bit 2: the soft alpha test (MSAA); bit 3
+  // (kKeyDither): "Smooth gradients", 3D draws only.
   std::uint32_t centroid;
 };
 

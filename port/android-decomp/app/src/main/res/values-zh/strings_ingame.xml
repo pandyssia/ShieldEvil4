@@ -17,6 +17,8 @@
     <string name="ingame_mip_sharpest">最清晰</string>
     <string name="ingame_soft_alpha">镂空边缘平滑</string>
     <string name="ingame_soft_alpha_help">镂空边缘平滑：开启 MSAA 时，通过只覆盖每个像素的一部分来柔化树叶、栅栏和头发的边缘。未开启 MSAA 时无效果。如果有物体消失，请关闭。</string>
+    <string name="ingame_dither">平滑渐变</string>
+    <string name="ingame_dither_help">平滑渐变：在 3D 场景的光照和雾中加入细密均匀的颗粒，以代替明显的色带。菜单和影片保持不变；纹理本身带有的色带仍会保留。使用 PSone 画面时无效果。</string>
     <string name="ingame_picture_help">画面比例：4:3 (GC) 是 GameCube 带黑边的画面；4:3 去掉黑边；16:9 和原生显示宽画面（原生：按你的屏幕形状）；拉伸会把 4:3 画面铺满屏幕。</string>
     <string name="ingame_resolution_help">分辨率：游戏 3D 画面的精细程度。1× 是 GameCube 原本的；越高越清晰，对图形性能要求越高。动态会自行调整以保持速度，上限由性能测试决定。</string>
     <string name="ingame_msaa_help">MSAA 抗锯齿：让 3D 物体的锯齿边缘变平滑。4× 比 2× 更平滑，也更耗图形性能。</string>
@@ -385,7 +387,7 @@
     <string name="ingame_filter">滤镜</string>
     <string name="ingame_filter_help">滤镜会改变整个画面的外观，可以同时开启。</string>
     <string name="ingame_sharpen">锐化</string>
-    <string name="ingame_sharpen_help">锐化可找回画面放大时变得模糊的纹理细节（尤其是宽屏格式）。影片保持不变。</string>
+    <string name="ingame_sharpen_help">锐化可找回画面放大时变得模糊的纹理细节（尤其是宽屏格式）。影片保持不变。FSR 本身已带锐化：使用 FSR 时，用最低一档或不用锐化即可。</string>
     <string name="ingame_crt">CRT</string>
     <string name="ingame_crt_help">CRT：画面如同旧式显像管电视，带扫描线、弧面屏幕和柔和的光晕。触屏按键和小地图保持清晰。</string>
     <string name="ingame_colour">色调</string>
