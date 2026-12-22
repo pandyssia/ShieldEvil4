@@ -44,6 +44,10 @@ plan: `port/docs/shield-k1/`. One new patch (0281); `src/` and `include/` are un
   after a scale change; Dynamic resolution counts the screen passes; menu option "Smooth gradients" (dither, off by
   default, OpenGL ES); shader preparation skipped at a start when an earlier one completed; profile build and log lines.
   Measured on the tablet: `port/docs/shield-k1/findings.md` section 22.
+- **Float shaders (22 Dec 2026, branch `shield-float-shaders`):** the colour stages of the OpenGL ES shaders in floats
+  instead of whole numbers, on the Shield Tablet only (`RE4_GX_TEV_FLOAT`): GPU 32 to 27 ms a picture in the app's
+  benchmark view. Compressed textures, draw order and discard measured, no gain. The performance log and its timing are off
+  in play (`RE4_GX_STATS=1` turns them on). `port/docs/shield-k1/findings.md` sections 24 to 26.
 - **Measurement (14 Dec 2026):** the GX layer above command reading cost the game thread 9–11 ms per frame in the slow
   r100 view; hence the separate thread. The measuring switches exist only in the test branches
   `shield-gx-null-test`, `shield-gx-putpath` and `shield-gp-thread`.

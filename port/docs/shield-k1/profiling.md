@@ -16,7 +16,8 @@ From the owner's PC with `adb`, game running at the spot to measure.
 - Afterwards: delete both copies of `simpleperf` and `perf.data`, and set `security.perf_harden` back to 1.
 - **Profile build (2026-12-22):** `gh workflow run android.yml --ref <branch> -f profile=true`: optimised like the release but debuggable; artifact `profiler-<sha>` has simpleperf and the libraries with symbols.
 - **`run-as` fails when the app's data was moved to the SD card** ("corrupt installation"). Then let the app run the profiler itself: `adb forward tcp:8700 jdwp:<pid>`, connect `jdb`, stop in `CoreActivity.dispatchTouchEvent` (tap the screen), `print java.lang.Runtime.getRuntime().exec("/system/bin/sh <script in the app's external files folder>")`, then `cont`.
-- **Compare options inside one run**, never two starts (heat): `RE4_GPU_BENCH=S/M/A/D/I/T/H/P/G/U,...` (G smooth gradients, U upscaler: 0 off, 1 SGSR, 2 FSR) with `RE4_GPU_BENCH_DELAY` and `RE4_GX_WARM=0`; 15 s a step.
+- **Compare options inside one run**, never two starts (heat): `RE4_GPU_BENCH=S/M/A/D/I/T/H/P/G/U/F,...` (G smooth gradients, U upscaler: 0 off, 1 SGSR, 2 FSR; F float shaders 0/1) with `RE4_GPU_BENCH_DELAY` and `RE4_GX_WARM=0`; 15 s a step.
+- The performance lines are **off by default**: start with `RE4_GX_STATS=1` (findings.md section 26).
 - Log lines every 10 s: `GX present:` (screen passes, upscaler), `GX menu settings:` (the menu's values, not test switches).
 
 ## Without `adb`

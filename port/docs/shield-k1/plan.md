@@ -50,5 +50,9 @@ Tried without gain: reuse of converted vertices (`RE4_GX_REUSE`, sections 10, 11
 | 0 | Cost of the GX layer above command reading (`RE4_GX_NULL`, test branch) | r100, 150k vertices | game thread 58-60 M cycles a picture | 34-35 M with it off: 9-11 ms at 2.2 GHz | 2026-12-14 | `db950a36` |
 | - | Faster command put path (`gx_fifo.cpp`) | heavy r100 views | not comparable | saving not established (section 17) | 2026-12-14 | `cec1b92e` |
 | - | GX layer on its own thread | r100, 174k vertices | game thread 23.0-24.8 ms a frame | 11.0 ms, plus 4.0-4.8 ms waiting | 2026-12-14 | `c3bdd469` |
+| - | Shader preparation remembered (section 22) | start | 35 s of one core | 0.1 s | 2026-12-22 | `shield-tuning` |
+| - | Vertex copy shared with a helper, shader lookup (section 23) | r11b | not comparable (two runs) | render thread 4-9 % less | 2026-12-22 | `shield-tuning` |
+| - | CMPR textures as DXT1 (section 24) | r11b | GPU 31.9 ms | 31.4 ms, not worth it | 2026-12-22 | `shield-dxt-test` |
+| - | TEV in floats (section 25) | r11b | GPU 32.0 ms | 27.0 ms | 2026-12-22 | `shield-float-shaders` |
 
 The "Stage" numbers refer to the plan of 2026-12-12 (0 baseline, 1 configuration, 2 CPU hotspots, 3 culling, 4 decode cache, 5 GPU-driven).

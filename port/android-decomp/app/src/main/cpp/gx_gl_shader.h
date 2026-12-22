@@ -46,7 +46,7 @@ struct ShaderKey {
 
 std::string GxVertexShader(const ShaderKey &key);
 // `wantFloats`: the TEV in floats instead of whole numbers (FloatStages; much faster on Kepler, not rounded between the
-// stages), where the draw has no indirect textures.
+// stages); the coordinates of indirect textures stay whole numbers.
 std::string GxFragmentShader(const ShaderKey &key, bool wantFloats = false);
 // The soft alpha test of MSAA (the sample mask, 1.1.0) in the fragment shaders made from now on: Vulkan's renderer on,
 // OpenGL ES's off (1.1.1: a user's Adreno 730 with MSAA lost every alpha-tested draw, grass, hair, fire, the HUD; the

@@ -50,11 +50,16 @@
 5. Before the layer thread is used on any other device: core placement and the performance hint do not know about it, and `coreCpuUs` times it instead of the game thread.
 6. Releases: the name is "ShieldEvil4" (decisions.md D18). Notes go in `port/android-decomp/docs/releases/shieldevil4-<version>.md`; bump `versionName` and `versionCode` in `port/android-decomp/app/build.gradle`.
 
+7. Play-test the float shaders (section 25): fog, water, fire, menus, movies. A colour that looks wrong: compare with `RE4_GX_TEV_FLOAT=0`.
+8. Next ideas, by expected gain: unchanging scenery kept in GPU memory (the vertex copy, about 4 ms of the render thread), fewer draw commands, smaller vertices. Ruled out by measurement: compressed textures (24), draw order and discard (25), a hand-tuned copy loop (23).
+
 ## Branches
 
 | Branch | What it holds |
 |---|---|
 | `master` | the working state |
+| `shield-tuning`, `shield-float-shaders` | merged into `master` (2026-12-22): sections 22, 23 and 25, 26 |
+| `shield-dxt-test`, `shield-shader-test` | test switches behind sections 24 and 25, not to be merged |
 | `shield-loops` | merged into `master` (2026-12-16) |
 | `shield-slow-log`, `shield-mip-test`, `shield-filter-menu`, `shield-mip-thread` | steps of the work of 2026-12-16, all contained in `master` |
 | `shield-gp-thread` | the layer thread's test build (switches every 30 s, logs each half) |

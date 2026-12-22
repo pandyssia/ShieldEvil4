@@ -441,9 +441,84 @@ const char *kAlphaCompare[8] = {
     "((tevin_a.a > tevin_b.a) ? tevin_c.a : 0)",
     "((tevin_a.a == tevin_b.a) ? tevin_c.a : 0)"};
 
+// The texture coordinates in whole numbers (1/128 texel, as the hardware) and the indirect textures read with them.
+void IndirectLookups(std::string &out, const ShaderKey &k) {
+  for (unsigned i = 0; i < k.numTexGens; i++)
+    Add(out,
+        "  ivec2 fixuv%u = ivec2((vTex%u.z == 0.0 ? vTex%u.xy : vTex%u.xy / vTex%u.z) * coordSize[%u].xy * "
+        "128.0);\n",
+        i, i, i, i, i, i);
+  // indirect texture lookups
+  for (unsigned s = 0; s < k.numIndStages && s < 4; s++) {
+    const unsigned map = (k.indRef >> (6 * s)) & 7, coord = (k.indRef >> (6 * s + 3)) & 7;
+    if (coord < k.numTexGens && (k.texMaps & (1u << map)))
+      Add(out, "  ivec3 iindtex%u = texmap%u(fixuv%u >> indScale[%u].xy).abg;\n", s, map, coord, s);
+    else
+      Add(out, "  ivec3 iindtex%u = ivec3(0);\n", s);
+  }
+}
+
+// tevcoord (and alphabump) of stage `n`: its coordinate, moved and wrapped by its indirect texture.
+void StageCoord(std::string &out, const ShaderKey &k, unsigned n) {
+  const std::uint32_t ind = k.indCmd[n];
+  const unsigned coord = (k.order[n] >> 3) & 7;
+  const bool hasCoord = coord < k.numTexGens;
+  const unsigned bt = ind & 3, fmt = (ind >> 2) & 3, bias = (ind >> 4) & 7, bs = (ind >> 7) & 3,
+                 mid = (ind >> 9) & 15, sw = (ind >> 13) & 7, tw = (ind >> 16) & 7, addprev = (ind >> 20) & 1;
+  const bool indirect = ind != 0 && bt < k.numIndStages;
+  if (indirect) {
+    static const char *fmtMask[4] = {"255", "31", "15", "7"};
+    static const char *alphaMask[4] = {"248", "224", "240", "248"};
+    static const char *biasField[8] = {"", "x", "y", "xy", "z", "xz", "yz", "xyz"};
+    static const char *biasAdd[4] = {"-128", "1", "1", "1"};
+    if (bs)
+      Add(out, "    alphabump = iindtex%u.%c & %s;\n", bt, "xxyz"[bs], alphaMask[fmt]);
+    Add(out, "    ivec3 crd = iindtex%u & %s;\n", bt, fmtMask[fmt]);
+    if (bias)
+      Add(out, "    crd.%s += %s;\n", biasField[bias], biasAdd[fmt]);
+    out += "    ivec2 trans = ivec2(0);\n";
+    if (mid >= 1 && mid <= 3) {
+      const unsigned r = 2 * (mid - 1);
+      Add(out, "    trans = ivec2(idot(indMtx[%u].xyz, crd), idot(indMtx[%u].xyz, crd)) >> 3;\n", r, r + 1);
+      Add(out, "    if (indMtx[%u].w >= 0) trans = trans >> indMtx[%u].w; else trans = trans << -indMtx[%u].w;\n", r,
+          r, r);
+    } else if (mid >= 5 && mid <= 7 && hasCoord) {
+      const unsigned r = 2 * (mid - 5);
+      Add(out, "    trans = (fixuv%u * crd.xx) >> 8;\n", coord);
+      Add(out, "    if (indMtx[%u].w >= 0) trans = trans >> indMtx[%u].w; else trans = trans << -indMtx[%u].w;\n", r,
+          r, r);
+    } else if (mid >= 9 && mid <= 11 && hasCoord) {
+      const unsigned r = 2 * (mid - 9);
+      Add(out, "    trans = (fixuv%u * crd.yy) >> 8;\n", coord);
+      Add(out, "    if (indMtx[%u].w >= 0) trans = trans >> indMtx[%u].w; else trans = trans << -indMtx[%u].w;\n", r,
+          r, r);
+    }
+    static const char *wrap[8] = {"", "(256 << 7)", "(128 << 7)", "(64 << 7)", "(32 << 7)", "(16 << 7)", "0", "0"};
+    if (hasCoord) {
+      Add(out, "    ivec2 wrapped = fixuv%u;\n", coord);
+      if (sw == 6)
+        out += "    wrapped.x = 0;\n";
+      else if (sw)
+        Add(out, "    wrapped.x = wrapped.x & (%s - 1);\n", wrap[sw]);
+      if (tw == 6)
+        out += "    wrapped.y = 0;\n";
+      else if (tw)
+        Add(out, "    wrapped.y = wrapped.y & (%s - 1);\n", wrap[tw]);
+    } else {
+      out += "    ivec2 wrapped = ivec2(0);\n";
+    }
+    out += addprev ? "    tevcoord += wrapped + trans;\n" : "    tevcoord = wrapped + trans;\n";
+  } else if (hasCoord) {
+    Add(out, "    tevcoord = fixuv%u;\n", coord);
+  } else {
+    out += "    tevcoord = ivec2(0);\n";
+  }
+}
+
 // The TEV in floats: Kepler multiplies and shifts whole numbers, and turns them into floats and back, at a
 // sixth of the rate of a float multiply-add. The values stay 0..255 but are not rounded between the stages (finer than
-// the GameCube's steps); compares see them rounded. No indirect textures (the caller falls back).
+// the GameCube's steps); compares see them rounded. The coordinates of indirect textures stay whole numbers: their
+// masks, shifts and wraps must be exact.
 void FloatStages(std::string &out, const ShaderKey &k) {
   bool written[4][2] = {}, clamped[4][2] = {};  // prev, c0, c1, c2: rgb, a
   for (int r = 0; r < 4; r++)
@@ -451,6 +526,10 @@ void FloatStages(std::string &out, const ShaderKey &k) {
   out += "  ivec3 comp16 = ivec3(1, 256, 0);\n  ivec3 comp24 = ivec3(1, 256, 65536);\n"
          "  vec4 textemp, rastemp, konsttemp;\n"
          "  vec4 ras0 = clamp(vColor0, 0.0, 1.0) * 255.0;\n  vec4 ras1 = clamp(vColor1, 0.0, 1.0) * 255.0;\n";
+  if (k.numIndStages) {
+    out += "  ivec2 tevcoord = ivec2(0);\n  int alphabump = 0;\n";
+    IndirectLookups(out, k);
+  }
   // an input as a, b or c reads it: its low 8 bits
   const auto low = [&](const std::string &name, int reg, bool alpha, const char *swizzle) {
     if (reg < 0)
@@ -491,8 +570,13 @@ void FloatStages(std::string &out, const ShaderKey &k) {
     const unsigned map = order & 7, coord = (order >> 3) & 7, enable = (order >> 6) & 1, chan = (order >> 7) & 7;
     Add(out, "  // stage %u\n  {\n", n);
     const std::string rswap = Swizzle(k.swap[ac & 3]), tswap = Swizzle(k.swap[(ac >> 2) & 3]);
+    if (k.numIndStages)
+      StageCoord(out, k, n);
+    const bool indirect = k.indCmd[n] != 0 && (k.indCmd[n] & 3) < k.numIndStages;
     if (enable && (k.texMaps & (1u << map))) {
-      if (coord < k.numTexGens)
+      if (indirect)
+        Add(out, "    textemp = texture(s%u, vec2(tevcoord) / (128.0 * mapSize[%u].xy), mapSize[%u].z).%s * 255.0;\n", map, map, map, tswap.c_str());
+      else if (coord < k.numTexGens)
         Add(out, "    textemp = texture(s%u, uv%u / mapSize[%u].xy, mapSize[%u].z).%s * 255.0;\n", map, coord, map, map, tswap.c_str());
       else
         Add(out, "    textemp = texture(s%u, vec2(0.0), mapSize[%u].z).%s * 255.0;\n", map, map, tswap.c_str());
@@ -501,6 +585,8 @@ void FloatStages(std::string &out, const ShaderKey &k) {
     }
     if (chan < 2)
       Add(out, "    rastemp = ras%u.%s;\n", chan, rswap.c_str());
+    else if (k.numIndStages && (chan == 5 || chan == 6))
+      out += chan == 5 ? "    rastemp = vec4(float(alphabump));\n" : "    rastemp = vec4(float(alphabump | (alphabump >> 5)));\n";
     else
       out += "    rastemp = vec4(0.0);\n";
     Add(out, "    konsttemp = vec4(%s, %s);\n", KonstColor(k.konst[n] & 0xFF).c_str(), KonstAlpha((k.konst[n] >> 8) & 0xFF).c_str());
@@ -642,7 +728,7 @@ std::string GxFragmentShader(const ShaderKey &k, bool wantFloats) {
     return out;
   }
   const bool fast = TevTest() == 1;
-  const bool floats = wantFloats && k.numIndStages == 0 && !psx && !fast;
+  const bool floats = wantFloats && !psx && !fast;
   const bool dither = (k.centroid & kKeyDither) && !k.orthographic && !psx && !fast;
   if (floats) {
     for (unsigned i = 0; i < k.numTexGens; i++)
@@ -667,74 +753,12 @@ std::string GxFragmentShader(const ShaderKey &k, bool wantFloats) {
            "  ras0.rgb = ivec3(clamp(vColor0.rgb, 0.0, 1.0) * 255.0 + ditherAt);\n"
            "  ras1.rgb = ivec3(clamp(vColor1.rgb, 0.0, 1.0) * 255.0 + ditherAt);\n"
            "  int tevBias = int(ditherAt * 256.0);\n";
-  for (unsigned i = 0; i < k.numTexGens; i++)
-    Add(out,
-        "  ivec2 fixuv%u = ivec2((vTex%u.z == 0.0 ? vTex%u.xy : vTex%u.xy / vTex%u.z) * coordSize[%u].xy * "
-        "128.0);\n",
-        i, i, i, i, i, i);
-  // indirect texture lookups
-  for (unsigned s = 0; s < k.numIndStages && s < 4; s++) {
-    const unsigned map = (k.indRef >> (6 * s)) & 7, coord = (k.indRef >> (6 * s + 3)) & 7;
-    if (coord < k.numTexGens && (k.texMaps & (1u << map)))
-      Add(out, "  ivec3 iindtex%u = texmap%u(fixuv%u >> indScale[%u].xy).abg;\n", s, map, coord, s);
-    else
-      Add(out, "  ivec3 iindtex%u = ivec3(0);\n", s);
-  }
+  IndirectLookups(out, k);
   for (unsigned n = 0; n < k.numStages; n++) {
-    const std::uint32_t cc = k.colorEnv[n], ac = k.alphaEnv[n], order = k.order[n], ind = k.indCmd[n];
-    const unsigned map = order & 7, coord = (order >> 3) & 7, enable = (order >> 6) & 1, chan = (order >> 7) & 7;
-    const bool hasCoord = coord < k.numTexGens;
+    const std::uint32_t cc = k.colorEnv[n], ac = k.alphaEnv[n], order = k.order[n];
+    const unsigned map = order & 7, enable = (order >> 6) & 1, chan = (order >> 7) & 7;
     Add(out, "  // stage %u\n  {\n", n);
-    const unsigned bt = ind & 3, fmt = (ind >> 2) & 3, bias = (ind >> 4) & 7, bs = (ind >> 7) & 3,
-                   mid = (ind >> 9) & 15, sw = (ind >> 13) & 7, tw = (ind >> 16) & 7, addprev = (ind >> 20) & 1;
-    const bool indirect = ind != 0 && bt < k.numIndStages;
-    if (indirect) {
-      static const char *fmtMask[4] = {"255", "31", "15", "7"};
-      static const char *alphaMask[4] = {"248", "224", "240", "248"};
-      static const char *biasField[8] = {"", "x", "y", "xy", "z", "xz", "yz", "xyz"};
-      static const char *biasAdd[4] = {"-128", "1", "1", "1"};
-      if (bs)
-        Add(out, "    alphabump = iindtex%u.%c & %s;\n", bt, "xxyz"[bs], alphaMask[fmt]);
-      Add(out, "    ivec3 crd = iindtex%u & %s;\n", bt, fmtMask[fmt]);
-      if (bias)
-        Add(out, "    crd.%s += %s;\n", biasField[bias], biasAdd[fmt]);
-      out += "    ivec2 trans = ivec2(0);\n";
-      if (mid >= 1 && mid <= 3) {
-        const unsigned r = 2 * (mid - 1);
-        Add(out, "    trans = ivec2(idot(indMtx[%u].xyz, crd), idot(indMtx[%u].xyz, crd)) >> 3;\n", r, r + 1);
-        Add(out, "    if (indMtx[%u].w >= 0) trans = trans >> indMtx[%u].w; else trans = trans << -indMtx[%u].w;\n", r,
-            r, r);
-      } else if (mid >= 5 && mid <= 7 && hasCoord) {
-        const unsigned r = 2 * (mid - 5);
-        Add(out, "    trans = (fixuv%u * crd.xx) >> 8;\n", coord);
-        Add(out, "    if (indMtx[%u].w >= 0) trans = trans >> indMtx[%u].w; else trans = trans << -indMtx[%u].w;\n", r,
-            r, r);
-      } else if (mid >= 9 && mid <= 11 && hasCoord) {
-        const unsigned r = 2 * (mid - 9);
-        Add(out, "    trans = (fixuv%u * crd.yy) >> 8;\n", coord);
-        Add(out, "    if (indMtx[%u].w >= 0) trans = trans >> indMtx[%u].w; else trans = trans << -indMtx[%u].w;\n", r,
-            r, r);
-      }
-      static const char *wrap[8] = {"", "(256 << 7)", "(128 << 7)", "(64 << 7)", "(32 << 7)", "(16 << 7)", "0", "0"};
-      if (hasCoord) {
-        Add(out, "    ivec2 wrapped = fixuv%u;\n", coord);
-        if (sw == 6)
-          out += "    wrapped.x = 0;\n";
-        else if (sw)
-          Add(out, "    wrapped.x = wrapped.x & (%s - 1);\n", wrap[sw]);
-        if (tw == 6)
-          out += "    wrapped.y = 0;\n";
-        else if (tw)
-          Add(out, "    wrapped.y = wrapped.y & (%s - 1);\n", wrap[tw]);
-      } else {
-        out += "    ivec2 wrapped = ivec2(0);\n";
-      }
-      out += addprev ? "    tevcoord += wrapped + trans;\n" : "    tevcoord = wrapped + trans;\n";
-    } else if (hasCoord) {
-      Add(out, "    tevcoord = fixuv%u;\n", coord);
-    } else {
-      out += "    tevcoord = ivec2(0);\n";
-    }
+    StageCoord(out, k, n);
     const std::string rswap = Swizzle(k.swap[ac & 3]);
     const std::string tswap = Swizzle(k.swap[(ac >> 2) & 3]);
     if (enable && (k.texMaps & (1u << map)))
