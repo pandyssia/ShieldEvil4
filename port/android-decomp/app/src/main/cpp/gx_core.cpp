@@ -556,7 +556,7 @@ ShaderKey GxCore::MakeKey(const Re4GxDraw &d) {
     k.centroid |= 2;  // PSone demake: the 3D draws only (ShaderKey::centroid bit 1)
   else if (dither && !(xfReg[0x26] & 1) && api == GxApi::kGl)
     k.centroid |= kKeyDither;
-  if (texTest == 4)
+  if (texTest == 4 || texTest == 9)
     k.centroid |= kKeyNoDiscard;
   else if (texTest == 5)
     k.centroid |= kKeyTrivial;
@@ -1598,6 +1598,9 @@ void GxCore::SetDither(bool on) { this->dither = on; }
 void GxCore::SetTexTest(int how) {
   if (how == texTest)
     return;
+  GXLOG("GX shader test %d: %u draws with the early depth test, %u depth clears left out", texTest,
+                      testEarly, testClears);
+  testEarly = testClears = 0;
   texTest = how;
   pxDirty = keyDirty = true;
   Touched();
@@ -2819,6 +2822,7 @@ void GxCore::Draw(const Re4GxDraw &d, const Re4GxChunk &chunk, const MergeCall *
   if (!p)
     return;
   const ShaderKey &k = key;
+  testEarly += (k.centroid & kKeyEarly) != 0;
   const unsigned primitive = d.primitive & 0xFF;
   int area[4];
   if (!merge && !interpPass && DrawArea(d, chunk, area))

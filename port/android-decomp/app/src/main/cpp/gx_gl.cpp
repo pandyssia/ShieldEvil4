@@ -1416,7 +1416,7 @@ struct GlRenderer final : GxCore {
     if (s.depthTest) {
       static const GLenum func[8] = {GL_NEVER, GL_LESS, GL_EQUAL, GL_LEQUAL, GL_GREATER, GL_NOTEQUAL, GL_GEQUAL, GL_ALWAYS};
       glEnable(GL_DEPTH_TEST);
-      glDepthFunc(func[s.depthFunc & 7]);
+      glDepthFunc(texTest == 10 && s.depthFunc ? GL_ALWAYS : func[s.depthFunc & 7]);
       glDepthMask(s.depthWrite ? GL_TRUE : GL_FALSE);
     } else {
       glDisable(GL_DEPTH_TEST);
@@ -3842,7 +3842,9 @@ struct GlRenderer final : GxCore {
     GLbitfield mask = 0;
     if (r.color || r.alpha)
       mask |= GL_COLOR_BUFFER_BIT;
-    if (r.depth && texTest != 3)
+    if (r.depth && (texTest == 3 || texTest == 9))
+      testClears++;
+    else if (r.depth)
       mask |= GL_DEPTH_BUFFER_BIT;
     if (mask)
       glClear(mask);

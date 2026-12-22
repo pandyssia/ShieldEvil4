@@ -448,7 +448,8 @@ void FloatStages(std::string &out, const ShaderKey &k) {
   bool written[4][2] = {}, clamped[4][2] = {};  // prev, c0, c1, c2: rgb, a
   for (int r = 0; r < 4; r++)
     Add(out, "  vec4 %s = vec4(colors[%d]);\n  vec4 %sIn = vec4(colors[%d] & 255);\n", kDest[r], r, kDest[r], r);
-  out += "  vec4 textemp, rastemp, konsttemp;\n"
+  out += "  ivec3 comp16 = ivec3(1, 256, 0);\n  ivec3 comp24 = ivec3(1, 256, 65536);\n"
+         "  vec4 textemp, rastemp, konsttemp;\n"
          "  vec4 ras0 = clamp(vColor0, 0.0, 1.0) * 255.0;\n  vec4 ras1 = clamp(vColor1, 0.0, 1.0) * 255.0;\n";
   // an input as a, b or c reads it: its low 8 bits
   const auto low = [&](const std::string &name, int reg, bool alpha, const char *swizzle) {
@@ -803,7 +804,7 @@ std::string GxFragmentShader(const ShaderKey &k) {
   }
   out += fast ? "  prev = clamp(prev, 0, 255);\n" : "  prev = prev & 255;\n";
   }
-  const std::size_t testAt = out.size();
+  std::size_t testAt = out.size();
   // alpha test
   {
     const unsigned f0 = k.alphaTest & 7, f1 = (k.alphaTest >> 3) & 7, logic = (k.alphaTest >> 6) & 3;
@@ -843,7 +844,9 @@ std::string GxFragmentShader(const ShaderKey &k) {
     if (k.centroid & kKeyNoDiscard)
       always = true;
     if (!always && (k.centroid & 1) && !softOff && (gSoftAlpha.load() || (k.centroid & 4)) && logic <= 1 && softOk(f0) && softOk(f1)) {
-      out.insert(out.find('\n') + 1, "#extension GL_OES_sample_variables : enable\n");
+      static const std::string extension = "#extension GL_OES_sample_variables : enable\n";
+      out.insert(out.find('\n') + 1, extension);
+      testAt += extension.size();
       out += "#if defined(GL_OES_sample_variables) || __VERSION__ >= 320\n";
       out += "  if (alphaRef.w > 1) {\n"
              "    float aStep = max(fwidth(float(prev.a)), 1.0);\n";
