@@ -72,7 +72,7 @@ enum MsgType : uint32_t {
     kSetCheats = 31,     // a = the cheat switches (no reply)
     kCheatAction = 32,   // a = the cheat button -> a = result (re4_core_cheat_action)
     kAimTurn = 33,       // a, b = a swipe's yaw, pitch as float bits (no reply; re4_core_aim_turn)
-    kSetPotato = 34,     // a = the Potato mode bits (no reply; re4_core_set_potato)
+    kSetPotato = 34,     // a = the Potato mode bits, 5..7 shadows and film grain (no reply; re4_core_set_potato)
     kSetAim = 35,        // a = the aim settings (no reply; re4_core_set_aim)
     kSetSoundVolume = 36,  // a = music | effects << 8, percent (no reply; re4_core_set_sound_volume)
     kSetLaserColour = 38,  // a = the laser sight's colour 0..3 (no reply; re4_core_set_laser_colour)

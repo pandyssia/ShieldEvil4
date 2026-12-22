@@ -2632,6 +2632,20 @@ void GxCore::Run(const Re4GxChunk &chunk) {
   if (m.roomDirty && m.stats.chunks - m.roomSaved >= 900)  // every 30 s while new keys come
     m.SaveRoom();
   m.mergeValid = false;
+  if (!m.interpPass) {
+    m.stats.mipPictureUs = 0;
+    static const bool sizes = [] {
+      const char *v = std::getenv("RE4_GX_DRAW_SIZE");
+      return v && *v == '1';
+    }();
+    if (sizes) {
+      if (m.drawSizes.pictures == 10)
+        m.LogDrawSizes();
+      m.sizeThis = m.stats.chunks % 30 == 0;
+      if (m.sizeThis)
+        m.drawSizes.pictures++;
+    }
+  }
   if (!m.interpPass)  // (the in-between pass keeps and restores the bound textures: none swapped under it)
     m.ApplyMips();    // before RunBegin, which forgets the API's cached bindings
   // the splits of this chunk timed or not (Split): one chunk of kSplitEvery, its times counted kSplitEvery times (the
@@ -2817,6 +2831,8 @@ void GxCore::Draw(const Re4GxDraw &d, const Re4GxChunk &chunk, const MergeCall *
   }
   if (xfRegsDirty)
     FillXfRegs();
+  if (sizeThis && !merge && !interpPass)
+    NoteDrawSize(d, chunk);
   Split(GxStats::kSplitState);
   std::uint32_t blended = 0;
   if (interpPass)
@@ -4067,12 +4083,98 @@ void GxCore::NoteMips(const MipJob &job, std::chrono::steady_clock::time_point s
     stats.mipBytes += level.size();
   stats.mipTextures++;
   stats.mipCutouts += job.cutout ? 1 : 0;
-  stats.mipUs += static_cast<std::uint64_t>(
+  const std::uint64_t us = static_cast<std::uint64_t>(
       std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now() - started).count());
+  stats.mipUs += us;
+  stats.mipPictureUs += us;
+  stats.mipPictureMaxUs = std::max(stats.mipPictureMaxUs, stats.mipPictureUs);
   if (stats.mipTextures == 1 || stats.mipTextures % 500 == 0)
     GXLOG("mipmaps made for the game's textures without: %u so far (%u cut-outs), %.1f MB more, %.1f ms of the render "
-          "thread in all; %u left without (new texels at the same place soon again)", stats.mipTextures,
-          stats.mipCutouts, stats.mipBytes / 1048576.0, stats.mipUs / 1000.0, stats.mipSkippedDynamic);
+          "thread in all, at most %.1f ms in one picture; %u before their first use; %u left without (new texels at the "
+          "same place soon again)", stats.mipTextures, stats.mipCutouts, stats.mipBytes / 1048576.0,
+          stats.mipUs / 1000.0, stats.mipPictureMaxUs / 1000.0, stats.mipAtOnce, stats.mipSkippedDynamic);
+}
+
+unsigned GxCore::MipsAtOnce(MipJob &job) {
+  job.cutout = GxCutout(job.level0.data(), job.width, job.height);
+  if (!job.cutout) {
+    const unsigned id = MakeMippedOnGpu(job.width, job.height, job.levels, job.level0.data());
+    if (id)
+      return id;
+  }
+  MakeMips(job);
+  return MakeMipped(job.width, job.height, job.level0.data(), job.lower);
+}
+
+// RE4_GX_DRAW_SIZE=1: a draw of the 3D picture by the box its vertices fill on it (pixels of the game's 640 x 448) and
+// the distance of its nearest one. One that reaches behind the camera counts as large.
+void GxCore::NoteDrawSize(const Re4GxDraw &d, const Re4GxChunk &chunk) {
+  const unsigned primitive = d.primitive & 0xFF;
+  if ((xfReg[0x26] & 1) || !(AsFloat(xfReg[0x1A]) * 2.0f >= 500.0f) || primitive == RE4_GX_LINES ||
+      primitive == RE4_GX_POINTS || d.vertexCount == 0 || d.stride < 12)
+    return;
+  unsigned mtxAt = 12;
+  if (d.layout & RE4_GX_V_NORMAL)
+    mtxAt += (d.layout & RE4_GX_V_BINORMAL_TANGENT) ? 36 : 12;
+  mtxAt += ((d.layout & RE4_GX_V_COLOR0) ? 4 : 0) + ((d.layout & RE4_GX_V_COLOR1) ? 4 : 0);
+  for (int t = 0; t < 8; t++)
+    mtxAt += (d.layout & (RE4_GX_V_TEX0 << t)) ? 8 : 0;
+  const float *vp0 = xf.viewport[0], *vp1 = xf.viewport[1], *pr0 = xf.proj[0];
+  float x0 = 1e9f, y0 = 1e9f, x1 = -1e9f, y1 = -1e9f, nearest = 1e9f;
+  bool behind = false;
+  for (std::uint32_t v = 0; v < d.vertexCount && !behind; v++) {
+    const std::uint8_t *at = chunk.vertices + d.vertexOffset + static_cast<std::size_t>(v) * d.stride;
+    float pos[3];
+    std::memcpy(pos, at, 12);
+    unsigned row = d.matrices[0] & 63;
+    if ((d.layout & RE4_GX_V_MATRIX) && mtxAt < d.stride)
+      row = at[mtxAt] & 63;
+    if (row > 61)
+      return;
+    float e[3];
+    for (int r = 0; r < 3; r++)
+      e[r] = xf.posTex[row + r][0] * pos[0] + xf.posTex[row + r][1] * pos[1] + xf.posTex[row + r][2] * pos[2] +
+             xf.posTex[row + r][3];
+    const float w = -e[2];
+    nearest = std::min(nearest, w);
+    if (!(w > 1.0f)) {
+      behind = true;
+      break;
+    }
+    const float sx = (vp0[3] - 342.0f) + vp0[0] * (pr0[0] * e[0] + pr0[1] * e[2]) / w;
+    const float sy = (vp1[0] - 342.0f) + vp0[1] * (pr0[2] * e[1] + pr0[3] * e[2]) / w;
+    x0 = std::min(x0, sx);
+    x1 = std::max(x1, sx);
+    y0 = std::min(y0, sy);
+    y1 = std::max(y1, sy);
+  }
+  // sizes: 0 beside the picture, then a box of up to 16, 64, 256, 1024, 4096 pixels, larger
+  int size = 6;
+  if (!behind) {
+    x0 = std::max(x0, 0.0f);
+    y0 = std::max(y0, 0.0f);
+    x1 = std::min(x1, 640.0f);
+    y1 = std::min(y1, 448.0f);
+    const float area = x1 <= x0 || y1 <= y0 ? 0.0f : (x1 - x0) * (y1 - y0);
+    size = area <= 0.0f ? 0 : area <= 16.0f ? 1 : area <= 64.0f ? 2 : area <= 256.0f ? 3 : area <= 1024.0f ? 4
+         : area <= 4096.0f ? 5 : 6;
+  }
+  const int band = nearest < 10000.0f ? 0 : nearest < 20000.0f ? 1 : nearest < 40000.0f ? 2 : 3;
+  drawSizes.draws[band][size]++;
+  drawSizes.vertices[band][size] += d.vertexCount;
+}
+
+void GxCore::LogDrawSizes() {
+  static const char *const kFar[4] = {"under 10000", "10000 to 20000", "20000 to 40000", "over 40000"};
+  const float n = static_cast<float>(drawSizes.pictures);
+  for (int f = 0; f < 4; f++) {
+    const unsigned *a = drawSizes.draws[f], *v = drawSizes.vertices[f];
+    GXLOG("draw sizes, %s units away, draws (vertices) a picture: beside it %.1f (%.0f), up to 16 px %.1f (%.0f), 64 "
+          "%.1f (%.0f), 256 %.1f (%.0f), 1024 %.1f (%.0f), 4096 %.1f (%.0f), larger %.1f (%.0f)", kFar[f],
+          a[0] / n, v[0] / n, a[1] / n, v[1] / n, a[2] / n, v[2] / n, a[3] / n, v[3] / n, a[4] / n, v[4] / n,
+          a[5] / n, v[5] / n, a[6] / n, v[6] / n);
+  }
+  drawSizes = DrawSizes();
 }
 
 void GxCore::ApplyMips() {
@@ -4167,7 +4269,12 @@ void GxCore::Upload(const Re4GxTexture &t, const Re4GxChunk &chunk) {
   }
   if (make)
     tex.levels = GxMipCount(t.width, t.height);
-  tex.id = BeginTexture(t.width, t.height, tex.levels);
+  static const bool mipsNow = [] {
+    const char *v = std::getenv("RE4_GX_MIPS_NOW");
+    return v && *v == '1';
+  }();
+  const bool atOnce = make && mipsNow && CanMakeMipped();
+  tex.id = atOnce ? 0 : BeginTexture(t.width, t.height, tex.levels);
   const std::uint8_t *data = chunk.blob + t.dataOffset;
   std::size_t left = t.dataBytes;
   const std::uint8_t *palette = nullptr;
@@ -4184,7 +4291,8 @@ void GxCore::Upload(const Re4GxTexture &t, const Re4GxChunk &chunk) {
     if (bytes > left)
       break;
     GxDecodeTexture(data, bytes, t.format, w, h, palette, entries, (t.tlut >> 10) & 3, rgba);
-    TextureLevel(tex.id, l, w, h, rgba.data());
+    if (!atOnce)
+      TextureLevel(tex.id, l, w, h, rgba.data());
     levels++;
     data += bytes;
     left -= bytes;
@@ -4209,7 +4317,16 @@ void GxCore::Upload(const Re4GxTexture &t, const Re4GxChunk &chunk) {
     job.levels = tex.levels;
     job.format = t.format;
     job.level0.assign(rgba.begin(), rgba.end());
-    if (mipThread && CanMakeMipped()) {
+    if (atOnce) {
+      const auto started = std::chrono::steady_clock::now();
+      tex.id = MipsAtOnce(job);
+      if (tex.id) {
+        levels = tex.levels;
+        tex.made = true;
+        stats.mipAtOnce++;
+        NoteMips(job, started);
+      }
+    } else if (mipThread && CanMakeMipped()) {
       job.serial = tex.mipJob = ++mipSerial;
       if (!mipWorker)
         mipWorker = std::make_unique<MipWorker>();
@@ -4227,6 +4344,11 @@ void GxCore::Upload(const Re4GxTexture &t, const Re4GxChunk &chunk) {
       tex.made = true;
       NoteMips(job, started);
     }
+  }
+  if (atOnce && tex.id == 0) {  // (no data, or the API could not: level 0 alone)
+    tex.id = BeginTexture(t.width, t.height, 1);
+    if (levels)
+      TextureLevel(tex.id, 0, t.width, t.height, rgba.data());
   }
   tex.levels = std::max(1u, levels);
   EndTexture(tex.id, tex.levels);

@@ -408,9 +408,14 @@ public final class CoreBridge {
    *  always 0 in a release build): the core marks where they go, tags the objects that cast and leaves its foot
    *  shadow blobs out there (runtime/rt_shadow.cpp, runtime/gx_owner.cpp). */
   static volatile int shadowBit;
-  /** The Potato mask the core gets: the menu's switches (potatoMask), and bits 5 and 6 of the real-time shadows. */
+  /** "Film grain" (GRAPHICS_PREFS): the game's noise over the whole picture; on by default, as the game has it. */
+  static final String FILM_GRAIN = "filmGrain";
+  /** Bit 7 of the mask the core gets: no film grain (runtime/potato.cpp); no Potato switch, the bloom stays. */
+  static final int NO_GRAIN_BIT = 128;
+  /** The Potato mask the core gets: the menu's switches (potatoMask), bits 5 and 6 of the real-time shadows and bit 7
+   *  of the film grain. */
   static int potatoSent(android.content.SharedPreferences g) {
-    return potatoMask(g) | shadowBit;
+    return potatoMask(g) | shadowBit | (g.getBoolean(FILM_GRAIN, true) ? 0 : NO_GRAIN_BIT);
   }
   /** Bloom (0.99.13; core_mode.cpp, GxRenderer::SetBloom): 0 off, 1 light, 2 strong. */
   public static native void setBloom(int level);

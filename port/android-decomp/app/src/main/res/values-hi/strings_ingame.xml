@@ -89,6 +89,8 @@
     <string name="ingame_flares_help">लेंस फ़्लेयर: सबसे चमकीली रोशनियों से हल्के रंगीन छल्ले, जैसे कैमरे के लेंस में बनते हैं। हेलो + लेंस फ़्लेयर: साथ में मोमबत्तियों, मशालों और लैंपों पर हल्की चमक।</string>
     <string name="ingame_bloom">ब्लूम</string>
     <string name="ingame_bloom_help">ब्लूम: सबसे चमकीले हिस्से (लैंप, आग, धूप) हल्के से चमकते हैं; HUD और मेन्यू साफ़ रहते हैं। जब तक पोटैटो मोड की कोई सेटिंग चालू है, यह बंद रहता है।</string>
+    <string name="ingame_film_grain">फ़िल्म ग्रेन</string>
+    <string name="ingame_film_grain_help">फ़िल्म ग्रेन: वह महीन, हिलता हुआ शोर जो गेम ख़ुद तस्वीर पर डालता है। बंद करने पर तस्वीर ज़्यादा साफ़ दिखती है; बारिश और धूल बनी रहती हैं।</string>
     <string name="ingame_dof">डेप्थ ऑफ़ फ़ील्ड</string>
     <string name="ingame_dof_focus">फ़ोकस</string>
     <string name="ingame_dof_dynamic">डायनामिक</string>

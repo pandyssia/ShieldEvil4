@@ -4469,6 +4469,7 @@ extern "C" JNIEXPORT void JNICALL Java_com_ast_re4decomp_CoreBridge_setPotato(JN
     LOG("Potato mode: %s%s", switches ? PotatoName(switches).c_str() + 2 : "everything drawn",
         !shadows ? "" : (shadows & 0x40) ? " (real-time shadows for the core: characters and objects)"
                                        : " (real-time shadows for the core: characters)");
+    if (want & re4::kPotatoNoGrain) LOG("film grain: off (the menu)");
   }
 }
 

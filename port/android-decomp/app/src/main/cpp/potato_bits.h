@@ -10,9 +10,10 @@ namespace re4 {
 
 constexpr int kPotatoSwitches = 0x1F;  // bits 0..4
 constexpr int kPotatoShadows = 0x60;   // bits 5 and 6
+constexpr int kPotatoNoGrain = 0x80;   // bit 7: the menu's "Film grain" off (no Potato switch either)
 
-// what the core gets of the app's mask: the switches and the real-time shadows, nothing else
-constexpr int PotatoForCore(int mask) { return mask & (kPotatoSwitches | kPotatoShadows); }
+// what the core gets of the app's mask: the switches, the real-time shadows and the film grain, nothing else
+constexpr int PotatoForCore(int mask) { return mask & (kPotatoSwitches | kPotatoShadows | kPotatoNoGrain); }
 
 // the Potato mode's switches alone (the GPU bench, the log's names): the real-time shadows are no Potato switch
 constexpr int PotatoSwitches(int mask) { return mask & kPotatoSwitches; }

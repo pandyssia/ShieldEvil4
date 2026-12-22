@@ -3764,6 +3764,19 @@ struct GlRenderer final : GxCore {
     }
     return id;
   }
+  unsigned MakeMippedOnGpu(unsigned w, unsigned h, unsigned levels, const std::uint8_t *level0) override {
+    Touched(); // binds the new texture
+    GLuint id = 0;
+    glGenTextures(1, &id);
+    glBindTexture(GL_TEXTURE_2D, id);
+    glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+    glTexStorage2D(GL_TEXTURE_2D, static_cast<GLsizei>(levels), GL_RGBA8, static_cast<GLsizei>(w),
+                   static_cast<GLsizei>(h));
+    glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, static_cast<GLsizei>(w), static_cast<GLsizei>(h), GL_RGBA,
+                    GL_UNSIGNED_BYTE, level0);
+    glGenerateMipmap(GL_TEXTURE_2D);
+    return id;
+  }
   // an HD replacement (GxCore::UploadHd): ETC2 / EAC levels as they are (OpenGL ES 3 always has them)
   GLenum compressedFormat = 0;
   unsigned BeginCompressed(unsigned encoding, unsigned, unsigned, unsigned) override {

@@ -89,6 +89,8 @@
     <string name="ingame_flares_help">Lens Flares: schwache farbige Ringe von den hellsten Lichtern, wie bei einem Kameraobjektiv. Lichthöfe + Lens Flares: zusätzlich ein weicher Schein an Kerzen, Fackeln und Lampen.</string>
     <string name="ingame_bloom">Bloom</string>
     <string name="ingame_bloom_help">Bloom: Die hellsten Stellen (Lampen, Feuer, Sonnenlicht) leuchten weich; Anzeigen und Menüs bleiben scharf. Aus, solange eine Einstellung des Potato-Modus an ist.</string>
+    <string name="ingame_film_grain">Filmkorn</string>
+    <string name="ingame_film_grain_help">Filmkorn: das feine, bewegte Rauschen, das das Spiel selbst über das Bild legt. Aus ergibt ein klareres Bild; Regen und Staub bleiben.</string>
     <string name="ingame_dof">Tiefenschärfe</string>
     <string name="ingame_dof_focus">Fokus</string>
     <string name="ingame_dof_dynamic">Dynamisch</string>

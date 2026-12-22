@@ -65,6 +65,17 @@ public class RealtimeShadowsTest {
     assertEquals(CoreBridge.potatoMask(g), CoreBridge.potatoSent(g));
   }
 
+  /** "Film grain" off is bit 7 of the mask, beside the Potato switches: on (the default) sends nothing. */
+  @Test public void filmGrainOffIsItsOwnBit() {
+    CoreBridge.shadowBit = 0;
+    assertEquals(0, CoreBridge.potatoSent(g));
+    g.edit().putBoolean(CoreBridge.FILM_GRAIN, false).commit();
+    assertEquals(128, CoreBridge.potatoSent(g));
+    assertEquals(0, CoreBridge.potatoMask(g));
+    g.edit().putBoolean(CoreBridge.FILM_GRAIN, true).commit();
+    assertEquals(0, CoreBridge.potatoSent(g));
+  }
+
   /** No refusal for a release build any more (16.11.2026): only a renderer that cannot draw them would refuse. */
   @Test public void onlyTheRendererCanRefuse() {
     assertNull(RealtimeShadows.refusal(false));

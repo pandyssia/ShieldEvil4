@@ -990,6 +990,18 @@ struct GxCore {
   std::unique_ptr<MipWorker> mipWorker;
   std::uint32_t mipSerial = 0;
   void ApplyMips();  // the finished ones into their textures (the start of Run)
+  // RE4_GX_MIPS_NOW=1 (the Shield Tablet): the levels are there before the texture's first use, nothing is swapped in
+  // later. The GPU makes them (MakeMippedOnGpu); a cut-out's, whose coverage is kept, the render thread.
+  unsigned MipsAtOnce(MipJob &job);  // the new texture's id; 0: not possible
+  virtual unsigned MakeMippedOnGpu(unsigned, unsigned, unsigned, const std::uint8_t *) { return 0; }
+  // RE4_GX_DRAW_SIZE=1 (a measurement): how large and how far the picture's draws are, every 30th picture
+  void NoteDrawSize(const Re4GxDraw &d, const Re4GxChunk &chunk);
+  void LogDrawSizes();
+  struct DrawSizes {
+    unsigned draws[4][7] = {}, vertices[4][7] = {};  // by distance, by size on the picture
+    unsigned pictures = 0;
+  } drawSizes;
+  bool sizeThis = false;
   void NoteMips(const MipJob &job, std::chrono::steady_clock::time_point started);
   // a new RGBA texture of `w` x `h` with `level0` and the levels below it, all there before its first use; 0: the
   // API has none (its mipmaps are then made on the render thread, at the upload)

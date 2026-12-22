@@ -91,6 +91,8 @@
     <string name="ingame_flares_help">Reflets d’objectif\u00A0: de légers anneaux colorés venant des lumières les plus vives, comme avec un objectif d’appareil photo. Halos + reflets\u00A0: en plus, une lueur douce autour des bougies, torches et lampes.</string>
     <string name="ingame_bloom">Bloom</string>
     <string name="ingame_bloom_help">Bloom\u00A0: les parties les plus claires (lampes, feu, soleil) rayonnent doucement\u00A0; l’affichage et les menus restent nets. Désactivé tant qu’un réglage du Mode Potato est actif.</string>
+    <string name="ingame_film_grain">Grain de film</string>
+    <string name="ingame_film_grain_help">Grain de film\u00A0: le bruit fin et mouvant que le jeu lui-même ajoute sur l’image. Désactivé, l’image est plus nette\u00A0; la pluie et la poussière restent.</string>
     <string name="ingame_dof">Profondeur de champ</string>
     <string name="ingame_dof_focus">Mise au point</string>
     <string name="ingame_dof_dynamic">Dynamique</string>

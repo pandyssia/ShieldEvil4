@@ -42,8 +42,13 @@
 // Esp 0x0B's trans draws a jitter from the game's own random numbers (fRand1_1, Core_flg 0x8000): a left out 0x0B
 // still takes its two numbers, so the game's random numbers and with them everything that follows stay the same.
 //
+// "Film grain" (bit 7, no Potato switch; the app menu's own option, 22.12.2026): the noise over the whole picture, a
+// screen sheet (esp 0x04) that jumps to a random place every frame (rand_x / rand_y of its work). Left out also in
+// events and cut scenes. Sheets that scroll (rain, dust: no random jump) stay. Its move function takes the random
+// numbers, not its drawing, so the game's random numbers stay the same.
+//
 // RE4_POTATO=mask switches it on without the app (1 weather, 2 special, 4 effects less, 8 effects none, 16 shadows
-// and light effects); RE4_ESP_CENSUS=N logs every N frames the live sprites by owner, id, blend and shimmer with an
+// and light effects, 128 no film grain); RE4_ESP_CENSUS=N logs every N frames the live sprites by owner, id, blend and shimmer with an
 // estimate of the screen they cover and what the switches do with them.
 #include "types.h"
 #include "global.h"
@@ -64,10 +69,12 @@ extern EspTransFunc EspTransTbl[0xFF];  // game/esp.cpp
 namespace {
 
 enum { kWeather = 1, kSpecial = 2, kFxShift = 2, kFxBits = 3 << kFxShift, kLights = 16, kAll = 0x1F };
+enum { kNoGrain = 0x80 };             // the app's "Film grain" off: kept apart from the switches (gNoGrain)
 enum { kFxLess = 1, kFxNone = 2 };    // the effects level (bits 2..3)
 enum { kFxKeep, kFxThin, kFxDrop };    // what the effects level does with a sprite (fx)
 
 volatile int gMask = -1;  // -1: not read yet (RE4_POTATO), else the switches (kWeather | kSpecial | level | kLights)
+volatile int gNoGrain = 0;
 unsigned gCensusEvery;
 unsigned gSkipped[4];  // weather, special, effects, light effects
 unsigned gLastTick;
@@ -109,6 +116,9 @@ void readEnv()
     // runtime/rt_shadow.cpp)
     if (on && *on && (strtoul(on, 0, 0) & 0x60)) {
         re4_rt_shadow_set((int) (strtoul(on, 0, 0) & 0x60));
+    }
+    if (on && *on && (strtoul(on, 0, 0) & kNoGrain)) {
+        gNoGrain = 1;
     }
     if (const char* census = getenv("RE4_ESP_CENSUS")) {
         gCensusEvery = (unsigned) strtoul(census, 0, 0);
@@ -206,6 +216,51 @@ int fx(const cEsp* esp)
     return kFxDrop;
 }
 
+// Esp 0x04 as its own file has it (src/game/esp04.cpp cEsp04, ESP04_WK): derived from cEsp here too, so the compiler puts
+// the work at the same place on 32 and 64 bit.
+class ScreenSheet : public cEsp {
+public:
+    Vec basePos;
+    u8 repeat;  // bit 0 in x, bit 1 in y
+    s8 randX;   // the random jump of every frame, 0: none
+    s8 randY;
+    s8 alphaRate;
+    u8 alphaWait;
+};
+
+// Each kind of screen sheet once into the log (at most 32): what "Film grain" takes for grain, and what not.
+void noteSheet(const ScreenSheet* s, bool grain)
+{
+    static unsigned seen[32];
+    static unsigned count;
+    const unsigned key = (unsigned) s->m_Tex_id | (unsigned) (u8) s->randX << 8 | (unsigned) (u8) s->randY << 16 |
+                         (unsigned) (s->repeat & 3) << 24 | 1u << 31;
+    for (unsigned i = 0; i < count; i++) {
+        if (seen[i] == key) {
+            return;
+        }
+    }
+    if (count == 32) {
+        return;
+    }
+    seen[count++] = key;
+    re4_log("screen sheet: texture 0x%02x, random jump %d x %d, repeat %u, tile %.0f x %.0f: %s (r%03x)",
+            (unsigned) s->m_Tex_id, (int) s->randX, (int) s->randY, (unsigned) (s->repeat & 3), (double) s->m_Size_base_x,
+            (double) s->m_Size_base_y, grain ? "film grain" : "no film grain", (unsigned) pG->room_id);
+}
+
+// The film grain: a screen sheet that jumps at random.
+bool filmGrain(const cEsp* esp)
+{
+    if (esp->m_Id != 0x04) {
+        return false;
+    }
+    const ScreenSheet* s = static_cast<const ScreenSheet*>(esp);
+    const bool grain = s->randX != 0 || s->randY != 0;
+    noteSheet(s, grain);
+    return grain;
+}
+
 // The light effects that "shadows and light effects" leaves out: lens glows, light shafts, light blooms.
 bool lightEffect(const cEsp* esp)
 {
@@ -270,6 +325,9 @@ int re4_esp_skip(cEsp* esp)
     if (gCensusEvery) {
         census(esp, pG->Frame_cnt);
     }
+    if (filmGrain(esp) && gNoGrain) {
+        return 1;
+    }
     // events and cut scenes keep every effect (r11b: the veins on Leon's face are room table sprites)
     if (!gMask || StaFlagChk(pG, STA_EVENT)) {
         return 0;
@@ -316,11 +374,16 @@ int re4_potato_no_shadows(void)
 // The app's switches (core_api.cpp re4_core_set_potato): bit 0 weather effects off, bit 1 special effects off,
 // bits 2..3 the effects level (1 less, 2 none), bit 4 shadows and light effects off. Bits 5 and 6 are no Potato
 // switches: the app's real-time shadows (runtime/rt_shadow.cpp; 5 on, 6 also the
-// objects), kept apart from the mask so that the Potato switches work exactly as before.
+// objects), kept apart from the mask so that the Potato switches work exactly as before. Nor is bit 7: no film grain.
 void re4_potato_set(int mask)
 {
     readEnv();
     re4_rt_shadow_set(mask & 0x60);
+    const int noGrain = (mask & kNoGrain) != 0;
+    if (gNoGrain != noGrain) {
+        re4_log("film grain: %s", noGrain ? "off" : "on");
+    }
+    gNoGrain = noGrain;
     mask &= kAll;
     if (gMask != mask) {
         logMask(mask, "");

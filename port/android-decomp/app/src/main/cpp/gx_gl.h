@@ -65,6 +65,9 @@ struct GxStats {
   unsigned wideLineCopies = 0;  // lines drawn again for a GPU without wide lines (GxCore::WideLineCopies, 1.1.0)
   std::size_t mipBytes = 0;
   std::uint64_t mipUs = 0;
+  // of them made before the texture's first use (RE4_GX_MIPS_NOW), and the most time one picture spent on it
+  unsigned mipAtOnce = 0;
+  std::uint64_t mipPictureUs = 0, mipPictureMaxUs = 0;
   // time in UploadHd: the key and lookup, reading the file, the GPU upload (microseconds, summed)
   std::uint64_t hdKeyUs = 0, hdReadUs = 0, hdUploadUs = 0;
   // T4 (0.99.18), the reads in the background: asked for, put in place of the game's texture, dropped (the texture or
