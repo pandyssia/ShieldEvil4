@@ -243,7 +243,8 @@ struct GxCore {
   // 2 strong; the fog colour the game sets (GX fog, FillPixel) turned deep red by its brightness, so only what the
   // fog covers turns red
   int fogTint = 0;
-  int texTest = 0;  // test: 1 CMPR textures as DXT1, 2 the smallest mip levels everywhere
+  int texTest = 0;  // test: 1 CMPR textures as DXT1, 2 the smallest mip levels everywhere,
+                    // 3 no depth clears, 4 no alpha test, 5 trivial shaders, 6 the TEV in floats, 7 early depth test, 8 = 6 and 7
   bool dither = false;  // SetDither: the 3D's shading and fog dithered (GxFragmentShader)
   bool colourShown = false, colourFailed = false;
   // CRT (GxRenderer::SetCrt, 0.99.9): 0 off, 1 light, 2 strong; after each display copy its game lines (crtLines,

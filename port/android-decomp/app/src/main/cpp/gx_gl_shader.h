@@ -12,6 +12,10 @@ namespace re4gx {
 // Everything that changes the generated code. Unused fields stay zero so
 // equal states compare equal byte for byte.
 inline constexpr unsigned kKeyDither = 8;  // ShaderKey::centroid
+inline constexpr unsigned kKeyFloat = 16;      // the TEV in floats, not rounded between its stages
+inline constexpr unsigned kKeyNoDiscard = 32;  // test: no alpha test
+inline constexpr unsigned kKeyTrivial = 64;    // test: the first texture times the vertex colour
+inline constexpr unsigned kKeyEarly = 128;     // the depth test before the shader although it discards (no depth write)
 
 struct ShaderKey {
   // vertex

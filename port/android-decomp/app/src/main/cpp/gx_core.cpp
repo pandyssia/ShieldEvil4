@@ -556,6 +556,15 @@ ShaderKey GxCore::MakeKey(const Re4GxDraw &d) {
     k.centroid |= 2;  // PSone demake: the 3D draws only (ShaderKey::centroid bit 1)
   else if (dither && !(xfReg[0x26] & 1) && api == GxApi::kGl)
     k.centroid |= kKeyDither;
+  if (texTest == 4)
+    k.centroid |= kKeyNoDiscard;
+  else if (texTest == 5)
+    k.centroid |= kKeyTrivial;
+  else if (texTest == 6 || texTest == 8)
+    k.centroid |= kKeyFloat;
+  // the alpha test's discard keeps the depth test behind the shader; where the draw writes no depth the order is free
+  if (texTest >= 7 && (bp[0x40] & 0x11) == 1 && ((bp[0xF3] >> 16) & 0x3F) != 0x3F && !psxOn)
+    k.centroid |= kKeyEarly;
   k.layout = d.layout;
   k.numChans = xfReg[0x09] & 3;
   k.numTexGens = std::min(8u, xfReg[0x3F] & 15);
@@ -629,7 +638,7 @@ void GxCore::SaveRoom() {
 }
 
 void GxCore::NoteKey(const ShaderKey &k) {
-  if (room != ~0u && !programCache.empty() && roomUsed.insert(k).second)
+  if (!texTest && room != ~0u && !programCache.empty() && roomUsed.insert(k).second)
     roomDirty = true;
 }
 
@@ -1590,7 +1599,7 @@ void GxCore::SetTexTest(int how) {
   if (how == texTest)
     return;
   texTest = how;
-  pxDirty = true;
+  pxDirty = keyDirty = true;
   Touched();
 }
 void GxCore::SetFlares(bool on) { this->flaresOn = on; }
@@ -3393,7 +3402,7 @@ void GxCore::BpWrite(std::uint32_t word, bool action) {
   const std::uint32_t value = word & 0xFFFFFF;
   if (bp[reg] != value || !action) {
     // registers the generated shader depends on (MakeKey)
-    if (reg == 0x00 || (reg >= 0x10 && reg <= 0x1F) || (reg >= 0x27 && reg <= 0x2F) ||
+    if (reg == 0x00 || (reg == 0x40 && texTest >= 7) || (reg >= 0x10 && reg <= 0x1F) || (reg >= 0x27 && reg <= 0x2F) ||
         (reg >= 0xC0 && reg <= 0xDF) || reg == 0xF1 || reg == 0xF3 || (reg >= 0xF6 && reg <= 0xFD))
       keyDirty = true;
     // registers of the PX block (FillPixel)

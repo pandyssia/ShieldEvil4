@@ -3842,7 +3842,7 @@ struct GlRenderer final : GxCore {
     GLbitfield mask = 0;
     if (r.color || r.alpha)
       mask |= GL_COLOR_BUFFER_BIT;
-    if (r.depth)
+    if (r.depth && texTest != 3)
       mask |= GL_DEPTH_BUFFER_BIT;
     if (mask)
       glClear(mask);
