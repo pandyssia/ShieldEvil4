@@ -1,10 +1,10 @@
 # Optimization Guidelines: Shield Tablet (Tegra K1) on Android 7.0
 
 **Audience:** AI agents reviewing or changing game code in GitHub Actions workflows.
-**Note (fork):** this file was copied from the owner's K1 guideline set. Its paths `docs/k1-reference.md` and `tools/k1_lint.py` now live at `port/docs/shield-k1/reference/`.
 **Target:** NVIDIA Shield Tablet / Shield Tablet K1 (Cortex-A15 Tegra K1, 32-bit `armeabi-v7a`) running NVIDIA's Android 7.0 (API 24). Denver-based K1 devices are out of scope.
+**Note (fork):** this file was copied from the owner's K1 guideline set. Its paths `docs/k1-reference.md` and `tools/k1_lint.py` now live at `port/docs/shield-k1/reference/`.
 
-Read section 1 before acting on anything else. Sections 2 to 4 are the working rules. Detailed data lives in `docs/k1-reference.md` ("ref"); open only the part a diff touches.
+Read section 1 before acting on anything else. Sections 2 to 4 are the working rules, section 5 is how to measure. Detailed data lives in `docs/k1-reference.md` ("ref"); open only the part a diff touches.
 
 ---
 
@@ -25,6 +25,7 @@ Every statement carries one of these levels. Your behavior depends on the level.
 |---|---|---|
 | `verified-log` | Confirmed by an on-device dump: the OpenGL ES log or the Vulkan `vkjson` dump | Enforce. May fail a check. |
 | `measured` | Measured on the tablet by the K1Bench app, on the Android 7.0 build `nvidia/sb_na_wf/shieldtablet:7.0/NRD90M/1928188_904.2811` | Treat as fact for this device and build. Enforce as a warning; never an `error` on its own. Quote the number with its test name. |
+| `measured-game` | Measured on the same tablet and build in one shipping game: a GameCube port, OpenGL ES 3.2, 30 fps target, 265 to 1070 draws per frame (ref 2d) | Treat as evidence that an effect exists and of its rough size. Suggest or warn, never `error`. The numbers belong to that game's scenes: ask for a measurement before promising the same gain elsewhere. |
 | `source-cited` | Supported by a source listed in ref section 5 | Enforce as a warning. May fail a check only if the rule says `error`. |
 | `knowledge` | Author knowledge, not source-checked | Suggest only. Never fail a check or block a merge. |
 | `estimate` | Arithmetic or heuristic | Mention as a hint. Never state it as fact. |
@@ -33,6 +34,8 @@ Every statement carries one of these levels. Your behavior depends on the level.
 ### Caveats that apply to every measured number
 
 - Cycle counts quoted below assume 2218.5 MHz (`estimate`).
+- **K1Bench numbers isolate one cost; a game mixes them.** They tell you what *can* be expensive, not what *is*. In the measured game, texture format (1.6 to 3.4x in K1Bench) was worth 0.5 ms of 32, and draw order (15x) nothing, while a cost K1Bench never tested (integer shader math) was worth 5 ms. Find the bottleneck with section 5 before you recommend work.
+- When a K1Bench number and a game number disagree, quote both and say which case the diff resembles.
 
 ### Where to look in the reference (open only what the diff needs)
 
@@ -42,7 +45,9 @@ Every statement carries one of these levels. Your behavior depends on the level.
 | Vulkan device, memory, queues, formats, swapchain | ref 2a, 2c phase 5 and 6 |
 | CPU caches, TLB, PMU events, NEON/VFP, clusters | ref 2b, 2c phase 1 |
 | Fill rate, blending, MSAA, compression, filtering | ref 2c phase 2 and 3, ref 3 (cost model) |
+| Integer math in shaders, `discard`, draw order, real MSAA cost, buffer streaming, what did not pay off | ref 2d |
 | Anything marked `unverified` | ref 4 (open items) |
+| A performance claim, benchmark or profile | section 5 below, ref 2d |
 | Where a claim comes from | ref 5 (sources) |
 
 ---
@@ -67,8 +72,9 @@ Everything here is `verified-log` unless marked. Full tables: ref section 2.
 **CPU and system**
 - Four Cortex-A15 r3p3 cores, 32 KB 2-way L1D with 64-byte lines, 2 MB shared L2. Only one CPU cluster is active at a time (four main cores, or the single companion core) per the datasheet (`source-cited`). All four cores stayed online in every phase 1 test (`measured`).
 - `/proc/cpuinfo` and `AT_HWCAP` report `neon vfpv4 idiva idivt vfpd32` (`measured`). VFP vector mode is not supported.
-- 2 GB RAM shared by CPU and GPU; 1920x1200 display (about 2.3 million pixels); 16.7 ms frame budget at 60 Hz (`estimate`; confirm the refresh rate on the device).
-- CPU clock range 51 to 2218.5 MHz in 21 steps, `interactive` governor (`measured`).
+- 2 GB RAM shared by CPU and GPU; 1920x1200 display (about 2.3 million pixels); 16.7 ms frame budget at 60 Hz. Android reports the panel at 59.9 to 60.0 Hz, one mode only (`measured-game`).
+- `EGL_ANDROID_presentation_time` is available, `EGL_ANDROID_get_frame_timestamps` is not (`measured-game`).
+- CPU clock range 51 to 2218.5 MHz in 21 steps, `interactive` governor (`measured`). A real game ran at 1.3 to 1.7 GHz while the GPU was the limit and at 2.2 GHz while the CPU was (`measured-game`).
 
 ---
 
@@ -86,6 +92,7 @@ The script holds the patterns, file globs, evidence levels and messages. It prin
 | K1-GL-003 | `glReadPixels(` | `knowledge` | warning |
 | K1-GL-004 | `glFinish(` | `knowledge` | warning |
 | K1-GL-005 | `glProgramBinary(` | `knowledge` | notice |
+| K1-GL-006 | `ivec` / `uvec` in shader files | `measured-game` | notice |
 | K1-PACE-001 | `eglSwapInterval(..., 0)` | `source-cited` | warning |
 | K1-RT-001 | `GL_RGBA16F` | `measured` | notice |
 | K1-VK-001 | `VK_FORMAT_R5G6B5_UNORM_PACK16` | `measured` | notice |
@@ -102,8 +109,9 @@ The script holds the patterns, file globs, evidence levels and messages. It prin
 | K1-CPU-002 | `sched_setaffinity` / `pthread_setaffinity_np` | `source-cited` | notice |
 | K1-CPU-003 | `__builtin_prefetch(` | `source-cited` | notice |
 | K1-CPU-004 | `__attribute__((packed))` / `#pragma pack` | `source-cited` | notice |
+| K1-AUD-001 | `AudioTrack` creation in Java or Kotlin | `measured-game` | notice |
 
-**Rule discipline:** only `verified-log` and `source-cited` rules may use severity `error`, and only K1-GL-001 currently does. A hit is a prompt for review, not proof of a defect. When you change a rule, change it in `tools/k1_lint.py` and in this table together.
+**Rule discipline:** only `verified-log` and `source-cited` rules may use severity `error`, and only K1-GL-001 currently does. A hit is a prompt for review, not proof of a defect. The script reads files line by line, so it does not see shader rules in GLSL that C++ code builds from strings; check those by hand. When you change a rule, change it in `tools/k1_lint.py` and in this table together.
 
 ---
 
@@ -112,20 +120,26 @@ The script holds the patterns, file globs, evidence levels and messages. It prin
 Apply the sections that match the diff. Each item needs human or device judgment, so ask it as a question. All numbers are `measured` unless tagged otherwise; where, see ref section 2c.
 
 ### Rendering
+- **Does shader code do arithmetic in `int`, `ivec` or `uint`?** This was the largest free gain found in a real game: writing its color math in floats instead of GLSL integers saved about 5 of 32 ms per frame, with a mean picture difference of 0.1 of 255 in the scene compared (`measured-game`). Integer multiply, shift and int/float conversion run at about a sixth of the float rate on Kepler (`knowledge`). Typical sources: emulated fixed-function hardware, fixed-point ports, bit packing, hashes and noise. Simplifying the integer code gave nothing; changing the type did. 8-bit textures and targets are fine, because fixed hardware converts them. See ref 2d for keeping results exact.
 - Is the frame loop free of `glReadPixels`, `glFinish` and per-frame shader compiles or program links? (`knowledge`)
 - Do unread FBOs (depth, MSAA) call `glInvalidateFramebuffer`? It saved nothing measurable on this GPU. Keep it for tile-based GPUs; do not count it as a K1 optimization.
-- Is MSAA a multisampled renderbuffer plus resolve blit (render-to-texture MSAA is absent)? At 1920x1200, 4x MSAA added about 2.9 ms per frame, of which the resolve was 2.2 ms. Time it against post-process AA or a lower render resolution.
+- Is MSAA a multisampled renderbuffer plus resolve blit (render-to-texture MSAA is absent)? At 1920x1200, 4x MSAA added about 2.9 ms per frame, of which the resolve was 2.2 ms. Time it against post-process AA or a lower render resolution. In a real game 4x MSAA cost 7 to 13 ms at about 1.1 million pixels (`measured-game`), several times the K1Bench figure, so never budget it from the synthetic number. Turning it off or lowering the render scale were the two biggest quality-for-speed trades there.
 - Are full-screen blended passes counted? An opaque RGBA8 layer costs 0.68 ms. A blended layer of real (incompressible) content costs 1.39 ms, so about 12 fit in a 60 Hz frame with nothing else. Flat colors blend almost free because of frame-buffer compression, so test with representative content.
-- Are opaque draws ordered front to back (or depth pre-passed for costly shaders)? Front to back was 15x faster than back to front with a costly shader. Reduce overdraw before micro-optimizing shaders.
-- Are draws batched? CPU cost is about 0.45 µs per draw, 0.83 µs with a uniform update. Instancing (`GL_NV_draw_instanced`) or `glMultiDrawArraysIndirectEXT` removes nearly all of it. Changing program every draw cost about 7.7 µs of CPU per switch (phase 6), so sort by program.
-- Are texture formats chosen for quality and APK size, and checked against the extension string or a test load? Compressed formats sampled 1.6 to 3.4x faster than RGBA8. ASTC 4x4 was about 50% slower than ETC2 at 1:1 (random content), so at 8 bpp prefer ETC2 RGBA8 + EAC and use ASTC for larger blocks.
+- Are opaque draws ordered front to back (or depth pre-passed for costly shaders)? Front to back was 15x faster than back to front with a costly shader. Check first that there is overdraw left to remove: in a real game a perfect order gained nothing, because early Z already skipped 5.5 ms of hidden pixels with the game's own order (`measured-game`; ceiling test in section 5).
+- Is `discard` (alpha test) limited to materials that need it? Do not expect much from removing it: all of it together cost at most 1.5 to 2 of 30 ms, and forcing early depth tests where safe gained nothing (`measured-game`).
+- Are draws batched? CPU cost is about 0.45 µs per draw, 0.83 µs with a uniform update. Instancing (`GL_NV_draw_instanced`) or `glMultiDrawArraysIndirectEXT` removes nearly all of it. Changing program every draw cost about 7.7 µs of CPU per switch (phase 6), so sort by program. These are driver costs only. A real renderer spent about 30 µs of CPU per draw all-in (`estimate` from 33 ms for 900 to 1070 draws, `measured-game`), so look for the time in its own state tracking, key building, uniform and vertex copies before blaming GL.
+- Are texture formats chosen for quality and APK size, and checked against the extension string or a test load? Compressed formats sampled 1.6 to 3.4x faster than RGBA8. ASTC 4x4 was about 50% slower than ETC2 at 1:1 (random content), so at 8 bpp prefer ETC2 RGBA8 + EAC and use ASTC for larger blocks. Converting existing RGBA8 content is a different question: it gained 0.5 of 32 ms in a real game, and compressing at load took about 5 ms per texture (`measured-game`). Compress offline, for memory and load time first.
 - Does shader code rely on `mediump` or `lowp` for speed? Both compute as FP32 at the same speed here. Keep the qualifiers for other GPUs, but expect no gain, and do not rely on reduced-precision overflow, rounding or clamping.
 - Does every frame, and every reused render target, start with `glClear` (a scissored clear is fine)? Over old content, compression stays off: a flat layer cost 1.10 ms instead of 0.70, and `glInvalidateFramebuffer` alone did not help.
-- Is content in blended or re-sampled targets smooth across 4x4-pixel blocks, in every channel including alpha? Flat areas, gradients and noise up to 8 levels blend almost free. Detail at 1 to 2 pixel scale, or noise in any single channel, costs 2x. Keep dithering and grain to about ±4 codes, or apply them in the last pass.
+- Is content in blended or re-sampled targets smooth across 4x4-pixel blocks, in every channel including alpha? Flat areas, gradients and noise up to 8 levels blend almost free. Detail at 1 to 2 pixel scale, or noise in any single channel, costs 2x. Keep dithering and grain to about ±4 codes, or apply them in the last pass. Dither against banding belongs at the one place where the shader rounds to 8 bits; it cost 0.7 to 0.8 ms per frame in a real game (`measured-game`). Banding on a dark surface may come from light rounded to 8 bits before it multiplies the texture, not from the texture.
 - Do minified textures have mipmaps, and is anisotropy capped at 2x to 4x? Minifying 4x without mips was 12x slower. On a steep floor each anisotropy doubling added about 0.8 to 1.2 ms per full-screen pass (16x cost 4.2x trilinear). Avoid RGBA16F for heavily sampled textures (about 2x RGBA8).
 - Does the CPU stream large buffers (memcpy, decompression, skinning) while the GPU runs a bandwidth-heavy pass? That slowed such a pass by 30 to 37%. Schedule streaming away from fill-heavy passes.
 - Is `GL_KHR_no_error` used only in release builds, on a context created through EGL, after validating with errors enabled? (Needs `EGL_KHR_create_context_no_error`, `unverified`.)
 - Are linked programs cached with `glGetProgramBinary`? Cold compile and link took 7.5 to 13.6 ms per program; loading the binary took 0.2 to 0.35 ms (phase 6). Include `GL_VERSION`, `GL_RENDERER` and the build fingerprint in the cache key.
+- Does the change alter generated shader text? That invalidates every cached program. With about 11,000 prepared variants the rebuild was not finished after 7.5 minutes on a low-priority thread (`measured-game`). Batch shader-text changes into one release, keep finished programs across restarts, and store a "list complete" mark: without it, merely re-checking the list took 35 s at every start.
+- Is per-frame vertex and uniform data streamed through a persistently mapped buffer (`GL_EXT_buffer_storage`) instead of `glBufferData` per batch? Upload time fell from 15 to 21 ms to 6 to 7 ms per frame (`measured-game`). Coherent and explicitly flushed mappings were equally fast.
+- Are textures or mip chains replaced while in use? Build a new texture with all its storage and swap it in: 2.8 ms instead of 5 ms per texture, where moving only the mip computation to a thread changed little. Cap uploads per frame (`measured-game`).
+- Is a spatial upscaler run once per *game* frame, not once per vsync? At a 1280x720 output FSR took 2.3 to 3.7 ms and SGSR 1.4 ms (`measured-game`).
 - Does shader code depend on denormals or on `log` precision near 1.0? Denormals flush to zero, and `log` error exceeds the ES bound there (both APIs).
 
 ### Vulkan (apply when the code uses Vulkan)
@@ -149,6 +163,8 @@ Apply the sections that match the diff. Each item needs human or device judgment
 - Do not rely on debug labels appearing in captures: `VK_EXT_debug_marker` and `VK_EXT_debug_utils` are absent; only `VK_EXT_debug_report` exists.
 
 ### CPU and data layout (Cortex-A15)
+- Does a change cache results by hashing the inputs? Count the cost of the check. Replaying 91 to 92% of converted vertices saved nothing, because hashing 2.6 MB per frame cost as much as converting (`measured-game`). Prefer explicit dirty flags, or skip the later copy and upload as well.
+- Does a hot copy loop get hand-written NEON or prefetch? It gained nothing over `memcpy` into a mapped buffer (0.56 vs 0.55 GB/s, `measured-game`). Shrink the data or remove a copy instead. Sharing the copy with one helper thread gave 8 to 25%.
 - Is the hot working set sized for a 32 KB, 2-way L1D (`source-cited`)? Loop tiling and interchange are ARM's first-line advice. Require L1D and L2 refill counts before and after.
 - Are fields a hot loop touches grouped into the same 64-byte lines, with rarely used fields split out? (`source-cited`)
 - Do many hot buffers or rows share the same offset within a 4 KB page (page-aligned buffers, 4 KB-multiple strides) and get accessed in lockstep? They compete for 4 L1 sets (8 lines). Offsetting each buffer by 64 bytes removed the slowdown. A 16 KB stride is not specially bad.
@@ -163,13 +179,17 @@ Apply the sections that match the diff. Each item needs human or device judgment
 
 ### Frame pacing and threading
 - Is the frame rate capped deliberately (30 or 60), with the budget stated (16.7 ms or 33.3 ms)? Confirm the real refresh rate with a runtime probe.
-- Does the code assume more than four cores, or a usable companion core? Size worker pools for at most four. Compute scaled 3.99x on 4 threads and nothing past 4. Treat a cluster switch mid-session as a possible cause of frame-time spikes.
+- Does the code assume more than four cores, or a usable companion core? Size worker pools for at most four, counting the game, render and audio threads. In a real game two vertex helpers beat one (3.5 ms less on the game thread), and giving a pipeline stage its own thread freed 8 to 9 ms per frame (`measured-game`). Check how long idle workers spin before they sleep: that was a third of the helpers' CPU time. Compute scaled 3.99x on 4 threads and nothing past 4. Treat a cluster switch mid-session as a possible cause of frame-time spikes.
 - Does the render or audio thread use `Process.setThreadPriority` rather than hard CPU affinity?
+- Is an `AudioTrack` used in write mode from a 32-bit app? On Android 7.0 its callback thread can spin and burn 95 to 100% of a core, because an infinite wait overflows a 32-bit `time_t`. Calling `setPositionNotificationPeriod` with any finite period (no listener needed) cut it to 0.1% (`measured-game`, cause read in AOSP). Look for a busy thread named `AudioTrack` in every profile.
+- Are Android views drawn over the game surface (touch controls, overlays)? They kept the UI `RenderThread` at 10 to 40% of a core (`measured-game`).
 - Does the frame loop allocate managed objects per frame? Keep it native and pooled.
 - Prefer vsync enabled.
 
 ### Build
 - Target `armeabi-v7a` with `-mcpu=cortex-a15 -mfloat-abi=softfp` (`knowledge`). For a K1-only build add `-mfpu=neon-vfpv4`. The two flags do different jobs: `-mfpu=neon-vfpv4` gives `vfma` (14 to 29% faster on float kernels) and `-mcpu=cortex-a15` gives `sdiv` (7.7x on integer divide). Either alone leaves the other benefit out. That code faults on devices without VFPv4 or IDIV, so keep it in a K1 variant or select the library at runtime. Check the disassembly for `vfma` and `sdiv` before claiming a benefit.
+- Does the code call `fmaf` or `fma`? Without VFPv4 enabled each call goes to a slow software routine: 7% of a game thread (`measured-game`). `-mfpu=neon-vfpv4` turns explicit calls into one instruction with the same result, even with `-ffp-contract=off`.
+- Do not propose Thumb-2 as an optimization before checking: the NDK already builds `armeabi-v7a` as Thumb-2 by default (99% of functions in the measured game).
 - NEON is optional on the A15 and confirmed on the K1 series. Detect it at runtime (NDK `cpufeatures` or `/proc/cpuinfo`) and keep a scalar fallback. NEON was 3 to 5x faster than scalar VFP on float loops.
 - To help auto-vectorization, use `__restrict` and trip counts that are multiples of four or eight; read the compiler's vectorization report.
 
@@ -181,3 +201,43 @@ Apply the sections that match the diff. Each item needs human or device judgment
 - Do not assume `__ldg` (documented for compute capability 3.5 only). Check generated SASS before using `-Xptxas -dlcm=cg`.
 - One SMX makes occupancy and register pressure matter. Read limits from the device. Bank-conflict padding needs profiler evidence.
 - Confirm a CUDA runtime exists on the target image before adding a dependency (`unverified`).
+
+---
+
+## 5. How to measure on this tablet
+
+Use this when you profile, or when you judge someone's performance claim. Everything here was learned on the device (`measured-game`) unless tagged.
+
+**Find the limit first**
+1. Read the GPU time per frame and the CPU time of the busiest thread. The larger one sets the frame rate. Improving the other changes nothing visible.
+2. Lower the render scale and turn MSAA off. If the frame time falls, the GPU is the limit. The part that stays is not pixel work.
+3. Measure the heaviest real scene. A quiet scene at full speed hides everything.
+
+**Test the ceiling before building anything.** A crude switch shows the most an idea could ever save:
+
+| Idea | Ceiling test |
+|---|---|
+| Cheaper shaders | Replace all of them with texture times vertex color |
+| Compressed or smaller textures | Force the smallest mip levels |
+| Better draw order, depth pre-pass | Hold the camera still and do not clear depth, so the final depth is there from the start |
+| Value of the current draw order | Make the depth test always pass |
+| Removing `discard` | Drop the alpha test everywhere |
+| Threading a CPU stage | Switch the stage off and compare cycles |
+
+If the ceiling is small, stop there and record it.
+
+**Compare fairly**
+- Switch options inside **one run**, about 15 s per step, and repeat the first step at the end. Heat alone moved the same scene from 22.5 to 25 ms between runs.
+- Hold the view still. A turning camera varied by about 2 ms, more than most gains.
+- For CPU work compare **cycles (ms x MHz)**, not milliseconds. The governor lowers the clock when the load falls, which hides gains: one test showed 3.6 ms where the real saving was 9 to 11 ms.
+- Stop background work such as shader preparation first.
+- Before you believe a gain, check that the draw count is unchanged and that there are no shader errors. A shader that fails to compile draws nothing, and that once looked like a 50% speedup.
+- Prove that each switch acted (a counter in the log), or say that you could not.
+- Compare the picture as well as the time: same still scene, pixel difference, and the mean difference to catch a small brightness shift.
+
+**Tools that work on Android 7.0 here**
+- `simpleperf`: the 32-bit ARM build, copied into the app's folder and run with `run-as`, after `adb shell setprop security.perf_harden 0` (until reboot; set it back to 1). Use `-e cpu-clock`. DWARF call chains did not work. Keep the unstripped libraries of the same build. It needs a debuggable app: use an optimized but debuggable build.
+- `run-as` fails if the app's data was moved to the SD card.
+- Thread load without a profiler: read `/proc/<pid>/task/*/stat` twice.
+- GPU time: `GL_EXT_disjoint_timer_query`. Turn queries and periodic logging off in release builds.
+- A PC's USB port did not keep the battery charged while the game ran. Use a wall charger for long sessions and watch the level.

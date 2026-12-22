@@ -7,7 +7,7 @@ Evidence levels are defined in `AGENTS.md` section 1. Cross-references like "sec
 
 | Section | Contents |
 |---|---|
-| 2 | Verified platform facts: GL/Vulkan dumps (2a), Cortex-A15 CPU and PMU (2b), K1Bench measurements by phase (2c) |
+| 2 | Verified platform facts: GL/Vulkan dumps (2a), Cortex-A15 CPU and PMU (2b), K1Bench measurements by phase (2c), measurements in a real game (2d) |
 | 3 | Cost model |
 | 4 | Open items: do not assume |
 | 5 | Sources |
@@ -41,7 +41,7 @@ Evidence levels are defined in `AGENTS.md` section 1. Cross-references like "sec
 | 2 GB RAM shared by CPU and GPU; 1920x1200 display | `source-cited` |
 | CUDA: `__ldg` is documented only for compute capability 3.5 | `source-cited` |
 
-**Not covered by either dump (treat as `unverified`):** EGL extensions (including `EGL_ANDROID_presentation_time` and `EGL_KHR_create_context_no_error`), refresh rate, thermal behavior, NVIDIA's sustained-performance support, `tegrastats` and `dumpsys SurfaceFlinger --latency` availability, and CUDA runtime presence on the production image. GL limits, CPU clocks, memory bandwidth and an estimate of the busy GPU clock are now measured (section 2c). The dumps also do not state the OS build, so confirm they came from the Android 7.0 image (record `Build.FINGERPRINT` or `getprop ro.build.version.release` beside every dump).
+**Not covered by either dump (treat as `unverified`):** most EGL extensions (including `EGL_KHR_create_context_no_error`), thermal behavior, NVIDIA's sustained-performance support, `tegrastats` and `dumpsys SurfaceFlinger --latency` availability, and CUDA runtime presence on the production image. GL limits, CPU clocks, memory bandwidth and an estimate of the busy GPU clock are now measured (section 2c). The refresh rate (59.9 to 60.0 Hz, one mode) and two EGL extensions (`EGL_ANDROID_presentation_time` present, `EGL_ANDROID_get_frame_timestamps` absent) are known from a game's log (section 2d). The dumps also do not state the OS build, so confirm they came from the Android 7.0 image (record `Build.FINGERPRINT` or `getprop ro.build.version.release` beside every dump).
 
 Vulkan instance extensions are now measured (phase 5): `VK_KHR_surface`, `VK_KHR_android_surface`, `VK_EXT_debug_report`; no `VK_EXT_debug_utils`; no layers; a Vulkan 1.0 loader (`vkEnumerateInstanceVersion` absent).
 
@@ -126,7 +126,7 @@ Sources: ARM Cortex-A15 MPCore TRM **r3p3** (DDI 0438H, "TRM"), which matches th
 | 0x74 / 0x75 | ASE_SPEC / VFP_SPEC | NEON and VFP instruction mix |
 | 0x7C, 0x7D, 0x7E | ISB_SPEC, DSB_SPEC, DMB_SPEC | Barrier instructions |
 
-**Derived metrics** (`knowledge`; these are standard definitions, not stated by the TRM): IPC = 0x08 / 0x11; L1D miss ratio = 0x03 / 0x04; L2 miss ratio = 0x17 / 0x16; branch mispredicts per 1000 instructions = 0x10 / 0x08 x 1000 (raw counts do not depend on how 0x12 is defined). With only six counters, measure no more than six events per run, or the tool multiplexes and scales the counts. Whether a non-root `simpleperf` or `perf` run can read the PMU on this Android 7.0 build is `unverified`.
+**Derived metrics** (`knowledge`; these are standard definitions, not stated by the TRM): IPC = 0x08 / 0x11; L1D miss ratio = 0x03 / 0x04; L2 miss ratio = 0x17 / 0x16; branch mispredicts per 1000 instructions = 0x10 / 0x08 x 1000 (raw counts do not depend on how 0x12 is defined). With only six counters, measure no more than six events per run, or the tool multiplexes and scales the counts. Whether a non-root `simpleperf` or `perf` run can read the PMU on this Android 7.0 build is `unverified`; sampling with the software event `cpu-clock` works (`AGENTS.md` section 5).
 
 **Other cores.** The PG also contains advice written for the Cortex-A8 and Cortex-A9 (for example a VFP/NEON mixing penalty on the A9). It is not stated for the A15, so do not apply it unless a source or a measurement says otherwise (`source-cited`).
 
@@ -221,6 +221,80 @@ Same harness as phase 2.
 | Presentation, 60 Hz | GL swap interval 1 and Vulkan FIFO both 59.9 fps with no hitches; p99 interval 17.2–17.3 ms |
 | Memory limits | 256 MB single allocations work in both; at 384 MB Android's low-memory killer killed the app (about 645 MB was free). Each 4 KB `vkAllocateMemory` used about 74 KB of RAM. Vulkan commits at allocation (192 MB: 94 ms); GL `glBufferData` returns at once |
 
+### 2d. Measured in a real game
+
+All rows are `measured-game` unless marked. Source: a GameCube game ported to OpenGL ES 3.2 on the same tablet and Android build, December 2026. Its renderer turns the GameCube's graphics commands into GL draws and generates one shader per hardware state. Heavy scene: 660 to 720 draws. "2x" is about 1.1 million pixels (`estimate`), output 1280x720 with FSR. GPU times come from timer queries. Compare figures within a row or a stated run, not across tables: heat and clocks differ between runs.
+
+#### GPU: what bounded a heavy scene
+
+| Render scale, MSAA | GPU per frame | Frames per second (cap 30) |
+|---|---|---|
+| 2x, 4x MSAA | 33.9 ms | 24.5 |
+| 1.5x, 4x MSAA | 20.7 ms | 29.0 |
+| 2x, no MSAA | 21.2 ms | 30.0 |
+| 1x, no MSAA | 10.4 ms | 30.0 |
+
+The view turned slowly, so allow about 2 ms. In a light scene (265 draws) 4x MSAA cost about 7 ms (22.5 vs 15.4) and 2x MSAA about 5 (20.5).
+
+Ceiling tests, view held still, 2x, 4x MSAA. Rows come from several runs, so compare each with the normal 30 to 32 ms:
+
+| Test | GPU per frame | Reading |
+|---|---|---|
+| Normal | 30.1–30.8 ms | |
+| Shaders reduced to texture x vertex color | 19.8 ms | All shader work together is about 10 ms |
+| Color math in floats instead of GLSL `int` | 27.0–27.7 ms, against 32.0–32.4 in the same run | **About 5 ms saved** |
+| Same integer math, simplified | 31.2 ms (own run) | No gain: the number type costs, not the operation count |
+| Every texture from its smallest mips | 30.1 ms, against 31.9 | Texture reads are worth at most 1.8 ms |
+| Opaque textures as DXT1 instead of RGBA8 (two thirds of the texels) | 31.4 ms, against 31.9 | 0.5 ms |
+| No `discard` at all | 28.6 ms | At most 1.5–2 ms |
+| Early depth test on discarding draws that write no depth | 30.0–30.7 ms | No gain |
+| Depth never cleared (perfect order) | 30.2–31.0 ms | No gain. The log proves only that the switch acted at least once |
+| Depth test always passes | 37.6 ms | Early Z already saves 5.5 ms |
+
+#### Integer against float shader math
+
+| Scene | `int` | `float` |
+|---|---|---|
+| Heavy, 4x MSAA | 31.8, 32.1 ms; 28.0–28.3 fps | 27.0 ms; 29.9 fps |
+| Heavy, no MSAA | 22.0 ms | 16.9 ms |
+| Light, 266 draws, 4x MSAA | 23.4 ms | 20.5 ms |
+
+- Why: Kepler issues integer multiply, shift and int/float conversion on about 32 of 192 lanes per clock (`knowledge`, not isolated by a benchmark). `mediump` and `lowp` floats are plain FP32 (2c), so neither helps nor hurts.
+- Keeping 8-bit results: hold values as 0..255 floats, round once at the end instead of after every step, and copy the original's rounding direction. Rounding fog to nearest instead of down made the picture 0.5–0.8 of 255 brighter; fixed, the mean difference was 0.1.
+- Keep integers where bits matter: masks, wraps, exact compares, and texture coordinates built from bit operations.
+- FP32 holds integers exactly up to 2^24 (arithmetic), so 8-bit times 8-bit math is safe.
+
+#### GPU: smaller costs
+
+| Item | Result |
+|---|---|
+| Upscale to 1280x720 | FSR 2.3–3.7 ms, SGSR 1.4 ms, plain copy 0.4 ms. Times move with the GPU clock |
+| Dither at the final rounding | 0.7–0.8 ms per frame |
+| Anisotropy 4x vs off | No difference beyond the view's own 2 ms, against 2.0 ms for a full-screen steep floor in K1Bench |
+| Heat | The same scene took 22.5 ms cool and 25 ms warm |
+
+#### CPU
+
+| Item | Result |
+|---|---|
+| Vertex upload, about 750 draws: `glBufferData` per batch vs persistently mapped ring | 15–21 vs 6–7 ms per frame. Coherent and explicitly flushed mapping equally fast |
+| Copy rate into the mapped ring | 1.1 GB/s in one scene, 0.55 in another; NEON with prefetch no faster. Sharing it with a helper thread: 8–25% faster |
+| Render thread in a fight, 900–1070 draws | 33 ms of CPU per frame, about 30 µs per draw all-in (`estimate`), against 0.45–0.83 µs for the bare driver call (2c) |
+| Render thread profile | GL driver 36–39%, `memcpy` 10–14%, kernel 12% |
+| Vertex helper threads, 2 vs 1 | Game thread 24.7 vs 28.3 ms per frame |
+| Pipeline stage moved to its own thread | Game thread 23.0–24.8 → 11.0 ms of CPU plus 4.0–4.8 ms waiting: 8–9 ms freed |
+| Reuse of unchanged vertices, checked by hash | 91–92% reused, no net gain: hashing 2.6 MB per frame cost as much as converting |
+| `fmaf` without VFPv4 | Software routine, 7% of the game thread. With `-mfpu=neon-vfpv4` the model math fell from 3.0 to 1.4 ms per frame |
+| Android 7.0 32-bit `AudioTrack` thread | 95–100% of a core → 0.1% after `setPositionNotificationPeriod`. `AudioTrackThread` waits `INT64_MAX` ns, which overflows a 32-bit `time_t`, so the wait returns at once |
+| CPU clock | 1.3–1.7 GHz while the GPU was the limit, 2.1–2.2 GHz while the CPU was. Cause of the lower clock not known |
+
+#### Shader programs and textures
+
+| Item | Result |
+|---|---|
+| Preparing about 11,000 program variants on a low-priority thread | Not finished after 7.5 minutes. Re-checking a complete list took 35 s per start until a "complete" mark was stored |
+| Replacing mipmapped textures | About 5 ms each. A thread for the mip computation barely helped; a new texture with full storage, swapped in, took 2.8 ms on average, spikes to 56 ms |
+
 ---
 
 ## 3. Cost model (arithmetic and measured)
@@ -244,7 +318,9 @@ Same harness as phase 2.
 | RGB565 vs RGBA8888 | 16 bpp vs 32 bpp. In GL/EGL a 565 window surface works; same opaque fill rate as RGBA8, cheaper noisy blending, but no fast clear (a clear costs a full layer). In Vulkan, R5G6B5 is reported attachment-capable at runtime and rendered correctly (phase 6) | arithmetic, `measured` (2c) |
 | Full-screen layer at 1920x1200 | opaque 0.68 ms (any 32-bit format); blended real content 1.39 ms (RGBA8), 2.78 ms (RGBA16F) | `measured` (2c) |
 | 4x MSAA at 1920x1200 | about +2.9 ms per frame including a 2.2 ms resolve | `measured` (2c) |
+| 4x MSAA in a real game, about 1.1 million pixels | +7 ms (light scene) to +13 ms (heavy scene) | `measured-game` (2d) |
 | GL draw call (CPU) | about 0.45 µs, 0.83 µs with a uniform update | `measured` (2c) |
+| Draw call in a real renderer, everything included (CPU) | about 30 µs | `estimate` from 2d |
 | Shader multiply-add throughput | about 254 GFLOPS (`mediump` and `lowp` same as `highp`) | `measured` (2c) |
 | Frame-buffer compression block | 4x4 pixels; blended RGBA8 layer 0.68–0.80 ms if smooth, 1.41 ms if not | `measured` (2c) |
 | Anisotropic filtering, steep full-screen floor, RGBA8 | trilinear 1.36 ms; 2x 2.10; 4x 3.32; 8x 4.15; 16x 5.68 | `measured` (2c) |
@@ -252,6 +328,7 @@ Same harness as phase 2.
 | Vulkan draw (CPU), lean path | 0.40 µs (GL 1.04 µs with a UBO range bind, same test) | `measured` (2c) |
 | Program switch per draw (CPU) | GL about 7.7 µs; Vulkan pipeline bind about 0.4 µs CPU + 0.7 µs GPU | `measured` (2c) |
 | Shader ALU, Vulkan | about 144–157 GFLOPS vs GL 238 (same shader) | `measured` (2c) |
+| Integer multiply, shift, int/float conversion in shaders | about 1/6 of the float rate; color math moved to floats saved about 5 of 32 ms in a game | `knowledge`; `measured-game` (2d) |
 | FP64 shader rate | about 12 GFLOPS | `measured` (2c) |
 | Program / pipeline creation | cold 6–16 ms; cached 0.2–0.5 ms | `measured` (2c) |
 
@@ -261,7 +338,7 @@ Overdraw tends to hit bandwidth before the 4-ROP limit. These numbers set expect
 
 ## 4. Open items: do not assume
 
-- EGL extension support: presentation time, no-error context
+- EGL extension support: no-error context (presentation time is present, see 2d)
 - `tegrastats` and `dumpsys SurfaceFlinger --latency` availability on this image
 - CUDA runtime on the production image
 - GPU clock steps below 852 MHz, how fast the GPU clock recovers after idling between frames, and thermal behavior under sustained load (busy clock and bandwidth are estimated in 2c)
@@ -271,13 +348,16 @@ Overdraw tends to hit bandwidth before the 4-ROP limit. These numbers set expect
 - The tablet's GPU clocks, DRAM type and frequency, and what makes its kernel switch to the companion core (CPU clock range is measured in 2b; no switch was seen in phase 1 tests)
 - Whether sustained-performance mode, touch boosts or a busy render thread raise CPU clocks during a 60 Hz frame loop
 - ASTC decode speed with real encoder output (phase 2 used random legal blocks)
-- Whether the K1's PMU exposes every event in the r3p3 TRM table, and whether a non-root `simpleperf` or `perf` run can read it on Android 7.0
+- Whether the K1's PMU exposes every event in the r3p3 TRM table, and whether a non-root `simpleperf` run can read hardware counters on Android 7.0. The software event `cpu-clock` works with `run-as` on a debuggable app (`measured-game`)
 - The GPU's texture-unit count (not stated in the NVIDIA whitepaper or datasheet; an earlier third-party figure of 8 was removed). FP64 is now measured at about 1/24 of FP32 (phase 5)
 - Why the same shader runs about 35% slower under Vulkan than under GL (phase 6; untested hypothesis: loop overhead in the SPIR-V path)
 - Compositor cost of a Vulkan swapchain with IDENTITY instead of the ROTATE_90 `currentTransform`
 - The datasheet's "5x MSAA" statement versus the Vulkan dump's 1/2/4/8 sample counts
 - Whether a `-mfpu=neon-vfpv4` build runs correctly on the original Shield Tablet (it ran correctly on the Shield Tablet K1)
 - Huge-page or large-mapping support for game allocations on this image
+- The exact rate of integer shader operations (only the effect in one game is measured; a K1Bench test would settle it)
+- Why 4x MSAA costs several times more in a real game than in K1Bench (likely edge density, blending and overdraw; not isolated)
+- Whether audio through OpenSL ES hits the same Android 7.0 `AudioTrack` thread problem
 - The ARM NEON Programmer's Guide (DEN0018), which the PG points to for NEON programming, was not read
 
 ---
@@ -302,3 +382,4 @@ Overdraw tends to hit bandwidth before the 4-ROP limit. These numbers set expect
 - On-device Vulkan `vkjson` dump (`adb shell cmd gpu vkjson`) supplied by the project owner
 - Both dumps together provide the `verified-log` items
 - K1Bench phases 1 (CPU and memory), 2 (OpenGL ES), 3 (GPU memory, filtering, compression), 5 (Vulkan compute, memory, draws) and 6 (Vulkan vs OpenGL ES), source and results in `E:\Claude\k1bench` on the project owner's machine (not reachable from CI), provide the `measured` items
+- Real-game measurements (`measured-game`): CubeEvil4-Shield repository, `port/docs/shield-k1/findings.md`, sections 7 to 26, December 2026

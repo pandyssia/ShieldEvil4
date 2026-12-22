@@ -35,6 +35,7 @@
 | Tag | Meaning |
 |---|---|
 | `measured-K1` | Measured on a Shield Tablet (user's K1Bench data in `reference/`) |
+| `measured-game` | Used in `reference/` only: this port's own tablet measurements (findings.md), as general lessons for other projects |
 | `measured-other` | Measured on another device by upstream (numbers in `port/docs/whole-program-status.md`, `leistungsprofil-plan.md`) |
 | `code-read` | Read in the source; behavior inferred, not run |
 | `nightjar` | Reported by the Nightjar port's own docs, on a Galaxy S5+ |

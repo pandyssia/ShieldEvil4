@@ -46,6 +46,9 @@ RULES = [
      "when alpha is not needed. Time the pass with real content."),
     ("K1-GL-005", r"\bglProgramBinary\s*\(", C_CPP, "knowledge", "notice",
      "Cache key should include GL_VERSION, GL_RENDERER and build fingerprint; OTA updates can invalidate binaries."),
+    ("K1-GL-006", r"\b[iu]vec[234]\b", SHADERS, "measured-game", "notice",
+     "Integer multiply, shift and int/float conversion are slow on Kepler. Moving color math from int to float saved "
+     "about 5 of 32 ms per frame in a real game. Fine for texelFetch coordinates and exact bit operations."),
     ("K1-VK-001", r"VK_FORMAT_R5G6B5_UNORM_PACK16", C_CPP, "measured", "notice",
      "Reported attachment- and blend-capable at runtime and renders correctly, contrary to the vkjson reading. "
      "Keep a runtime format-feature query."),
@@ -84,6 +87,9 @@ RULES = [
     ("K1-CPU-004", r"__attribute__\s*\(\(\s*(__)?packed|#pragma\s+pack\s*\(", C_CPP, "source-cited", "notice",
      "Unaligned accesses work but can cost extra cycles. Fine for file and network formats; "
      "check hot loops with PMU events 0x68 to 0x6A."),
+    ("K1-AUD-001", r"\bnew\s+AudioTrack\s*\(|\bAudioTrack\.Builder\b", JVM, "measured-game", "notice",
+     "On Android 7.0 a 32-bit app's AudioTrack thread can burn a whole core. Call setPositionNotificationPeriod with "
+     "a finite period (no listener needed) and check the thread's CPU time."),
 ]
 
 # Rule discipline from AGENTS.md: only these evidence levels may use `error`.
