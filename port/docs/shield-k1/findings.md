@@ -379,6 +379,7 @@ All figures 2x, 4x MSAA unless stated, FSR on, steps of one run.
 | r11b lake, OPTIONS open (678 draws) | 32.4, 32.0 ms; 27.5-28.2 pictures/s | 27.7, 27.0 ms; 29.7-30.0 |
 | same, no MSAA | 22.0 ms | 16.9 ms |
 | save room, 266 draws | 23.4, 23.4 ms | 20.5 ms (3D draws only: 21.5-22.4) |
+| lake again, final version (also draws with indirect textures) | 31.8, 32.1 ms; 28.0-28.3 | 27.0 ms; 29.9 |
 
 **What bounds the GPU in the lake view** (each a switch in the test branch):
 
@@ -406,6 +407,11 @@ strongly unlikely to pay, not as excluded.
   (plan.md ground rules 2 and 3). Prepared programs are found by their text, so the first start after the update makes
   them anew once.
 - `RE4_GPU_BENCH` has an 11th field for it (0 whole numbers, 1 floats).
+
+**Checked** on the tablet: lake in the open (fog, rain, fire), save room (mean difference to whole numbers 0.1 of 255),
+inventory, movie colour check (32 of 32; it runs before the switch, so it covers the whole-number shaders), 0 shader errors.
+**Not checked:** other rooms (this disc allows no room jumps, `RE4_START_ROOM` is ignored), movies by eye, heat haze. The
+indirect-texture version gave the lake nothing extra, and it is not known whether any of its draws use one.
 
 **Traps met:**
 - A failed shader draws nothing, and a scene with 3/4 of its draws missing looks like a large gain (15.6 ms). Check
