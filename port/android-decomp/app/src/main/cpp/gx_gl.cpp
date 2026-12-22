@@ -1,6 +1,7 @@
 #include "gx_gl.h"
 
 #include "gx_core.h"
+#include "gx_dxt.h"
 #include "gx_fixed_shaders.h"
 
 #include "gx_gl_shader.h"
@@ -1643,7 +1644,12 @@ struct GlRenderer final : GxCore {
     for (int m = 0; m < 8; m++) {
       if (!(k.texMaps & (1u << m)))
         continue;
-      const GLuint id = bound[m].id ? bound[m].id : whiteTex;
+      GLuint id = bound[m].id ? bound[m].id : whiteTex;
+      if (texTest == 1) {
+        const auto small = dxtOf.find(id);
+        if (small != dxtOf.end())
+          id = small->second;
+      }
       if (unitTex[m] != id) {
         glActiveTexture(GL_TEXTURE0 + static_cast<GLenum>(m));
         glBindTexture(GL_TEXTURE_2D, id);
@@ -3614,7 +3620,47 @@ struct GlRenderer final : GxCore {
     ClearAfterCopy(control, x, y, w, h);
   }
   void GpuFinish() override { glFinish(); }
-  void DeleteTexture(unsigned id) override { glDeleteTextures(1, &id); }
+  // test (RE4_GX_TEX_TEST): the DXT1 twin of a CMPR texture
+  std::unordered_map<GLuint, GLuint> dxtOf;
+  double dxtTexels = 0, otherTexels = 0, dxtMs = 0;
+  void DeleteTexture(unsigned id) override {
+    glDeleteTextures(1, &id);
+    const auto small = dxtOf.find(id);
+    if (small != dxtOf.end()) {
+      glDeleteTextures(1, &small->second);
+      dxtOf.erase(small);
+    }
+  }
+  void MakeDxtTwin(GLuint of, unsigned w, unsigned h, const std::uint8_t *level0,
+                   const std::vector<std::vector<std::uint8_t>> &lower, unsigned format) {
+    static const bool on = std::getenv("RE4_GX_TEX_TEST") && *std::getenv("RE4_GX_TEX_TEST") == '1';
+    if (!on)
+      return;
+    if (format != kTexCMPR || (w & 3) || (h & 3) || !Opaque(level0, static_cast<std::size_t>(w) * h)) {
+      otherTexels += static_cast<double>(w) * h;
+      return;
+    }
+    const auto started = std::chrono::steady_clock::now();
+    GLuint id = 0;
+    glGenTextures(1, &id);
+    glBindTexture(GL_TEXTURE_2D, id);
+    constexpr GLenum kDxt1 = 0x83F0;  // GL_COMPRESSED_RGB_S3TC_DXT1_EXT
+    glTexStorage2D(GL_TEXTURE_2D, static_cast<GLsizei>(lower.size() + 1), kDxt1, static_cast<GLsizei>(w),
+                   static_cast<GLsizei>(h));
+    dxtTexels += static_cast<double>(w) * h;
+    for (std::size_t l = 0; l <= lower.size(); l++) {
+      const std::vector<std::uint8_t> blocks = EncodeDxt1(l == 0 ? level0 : lower[l - 1].data(), w, h);
+      glCompressedTexSubImage2D(GL_TEXTURE_2D, static_cast<GLint>(l), 0, 0, static_cast<GLsizei>(w),
+                                static_cast<GLsizei>(h), kDxt1, static_cast<GLsizei>(blocks.size()), blocks.data());
+      w = w > 1 ? w / 2 : 1;
+      h = h > 1 ? h / 2 : 1;
+    }
+    dxtOf[of] = id;
+    dxtMs += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - started).count();
+    if (dxtOf.size() % 50 == 0)
+      GXLOG("GX DXT1 test: %zu textures, %.1f M texels as DXT1, %.1f M not (other formats, see-through), %.0f ms, GL error 0x%x",
+            dxtOf.size(), dxtTexels / 1e6, otherTexels / 1e6, dxtMs, glGetError());
+  }
   // ---- the GPU side of the EFB copies (GxCore::EfbCopy) ----
   // the display copy's texture at w x h GameCube pixels (made anew when the size changes)
   unsigned DisplayTarget(int w, int h) override {
@@ -3748,8 +3794,9 @@ struct GlRenderer final : GxCore {
   // Storage for all levels at once: a level added to a texture already in use (glTexImage2D) makes the Shield's
   // driver build it anew and wait, about 5 ms each (report of 16.12.2026).
   unsigned MakeMipped(unsigned w, unsigned h, const std::uint8_t *level0,
-                      const std::vector<std::vector<std::uint8_t>> &lower) override {
+                      const std::vector<std::vector<std::uint8_t>> &lower, unsigned format) override {
     Touched(); // binds the new texture
+    const unsigned fullW = w, fullH = h;
     GLuint id = 0;
     glGenTextures(1, &id);
     glBindTexture(GL_TEXTURE_2D, id);
@@ -3762,6 +3809,7 @@ struct GlRenderer final : GxCore {
       w = w > 1 ? w / 2 : 1;
       h = h > 1 ? h / 2 : 1;
     }
+    MakeDxtTwin(id, fullW, fullH, level0, lower, format);
     return id;
   }
   // an HD replacement (GxCore::UploadHd): ETC2 / EAC levels as they are (OpenGL ES 3 always has them)

@@ -678,7 +678,7 @@ void GxCore::FillPixel(const ShaderKey &k) {
     }
     // the game's sharpening bias shimmered on the Shield Tablet: a negative one counts as 0, then the menu's
     // "Mipmap bias" (default 0) on top, with every texture filter
-    px.mapSize[i][2] = static_cast<float>(std::max(bias, 0)) / 32.0f + options.mipBias;
+    px.mapSize[i][2] = static_cast<float>(std::max(bias, 0)) / 32.0f + options.mipBias + (texTest == 2 ? 12.0f : 0.0f);
     // PSone demake: the 3D textures no finer than the grid shows them (a cell is `halves` screen pixels
     // wide): sharper mip levels flickered as the camera moved (fine planks, the owner's report 03.11.2026)
     if (psxOn && !(xfReg[0x26] & 1))
@@ -1586,6 +1586,13 @@ void GxCore::SetColour(int mode, int level) {
 void GxCore::SetFogTint(int level) { this->fogTint = level < 0 ? 0 : level > 2 ? 2 : level; }
 
 void GxCore::SetDither(bool on) { this->dither = on; }
+void GxCore::SetTexTest(int how) {
+  if (how == texTest)
+    return;
+  texTest = how;
+  pxDirty = true;
+  Touched();
+}
 void GxCore::SetFlares(bool on) { this->flaresOn = on; }
 void GxCore::SetFlareHalos(bool on) { this->flareHalos = on; }
 void GxCore::SetBloom(int level) { this->bloomLevel = level < 0 ? 0 : level > 2 ? 2 : level; }
@@ -4088,7 +4095,7 @@ void GxCore::ApplyMips() {
       continue;  // deleted or made anew since
     const auto started = std::chrono::steady_clock::now();
     Texture &tex = it->second;
-    const unsigned id = MakeMipped(job.width, job.height, job.level0.data(), job.lower);
+    const unsigned id = MakeMipped(job.width, job.height, job.level0.data(), job.lower, job.format);
     if (!id)
       continue;
     const unsigned was = tex.id;

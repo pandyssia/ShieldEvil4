@@ -243,6 +243,7 @@ struct GxCore {
   // 2 strong; the fog colour the game sets (GX fog, FillPixel) turned deep red by its brightness, so only what the
   // fog covers turns red
   int fogTint = 0;
+  int texTest = 0;  // test: 1 CMPR textures as DXT1, 2 the smallest mip levels everywhere
   bool dither = false;  // SetDither: the 3D's shading and fog dithered (GxFragmentShader)
   bool colourShown = false, colourFailed = false;
   // CRT (GxRenderer::SetCrt, 0.99.9): 0 off, 1 light, 2 strong; after each display copy its game lines (crtLines,
@@ -994,7 +995,7 @@ struct GxCore {
   // API has none (its mipmaps are then made on the render thread, at the upload)
   virtual bool CanMakeMipped() const { return false; }
   virtual unsigned MakeMipped(unsigned, unsigned, const std::uint8_t *,
-                              const std::vector<std::vector<std::uint8_t>> &) { return 0; }
+                              const std::vector<std::vector<std::uint8_t>> &, unsigned /*format*/) { return 0; }
   virtual void Touched() = 0;
   virtual void DeleteTexture(unsigned id) = 0;
   unsigned whiteTex = 0;  // the white stand-in texture (the API's handle)
@@ -1070,6 +1071,7 @@ struct GxCore {
   void SetColour(int mode, int level);
   void SetFogTint(int level);
   void SetDither(bool on);
+  void SetTexTest(int how);
   void SetFlares(bool on);
   void SetFlareHalos(bool on);
   void SetBloom(int level);

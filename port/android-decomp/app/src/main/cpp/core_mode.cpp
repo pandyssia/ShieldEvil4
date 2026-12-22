@@ -734,6 +734,7 @@ struct BenchStep {
   int halfDof = 1;     // GPU step e: the depth of field's blur at half the resolution
   int potato = -1;     // the Potato mode bits for the step (-1: as the menu has them; r21d, 30.10.2026)
   int dither = -1;     // "Smooth gradients" (-1: as the menu has it)
+  int tex = 0;         // the texture test (GxCore::texTest)
   int upscaler = -1;   // the upscaler (-1: as the menu has it; 0 off, 1 SGSR, 2 FSR)
 };
 struct Bench {
@@ -1479,6 +1480,7 @@ void benchTick(std::chrono::steady_clock::time_point now) {
         if (at[used] == '/' && std::sscanf(at + used, "/%d%n", &step.potato, &more) == 1) used += more;
         if (at[used] == '/' && std::sscanf(at + used, "/%d%n", &step.dither, &more) == 1) used += more;
         if (at[used] == '/' && std::sscanf(at + used, "/%d%n", &step.upscaler, &more) == 1) used += more;
+        if (at[used] == '/' && std::sscanf(at + used, "/%d%n", &step.tex, &more) == 1) used += more;
         bench.steps.push_back(step);
         at += used;
         if (*at == ',') at++;
@@ -1589,7 +1591,7 @@ void benchTick(std::chrono::steady_clock::time_point now) {
   LOG("GPU bench %d/%zu: scale %s, %d samples%s, anisotropy %.0f, depth of field %s%s, copy targets forgotten %s%s: "
       "GPU %s per picture, "
       "present %s, %.1f pictures/s, %.1f presents/s, renderer CPU %.1f ms, GPU clock %s, load %s, "
-      "work (load x clock) %s, GPU behind %s, %.0f draws per picture, smooth gradients %d, upscaler %d",
+      "work (load x clock) %s, GPU behind %s, %.0f draws per picture, smooth gradients %d, upscaler %d, texture test %d",
       bench.index + 1, bench.steps.size(), ScaleName(infoScale.load()).c_str(), gx->Samples(),
       gx->Samples() > 1 ? (gx->TiledMsaa() ? tiles : " in own buffers") : "", gx->Anisotropy(),
       step.dof ? "on" : "off",
@@ -1598,7 +1600,7 @@ void benchTick(std::chrono::steady_clock::time_point now) {
       step.potato < 0 ? "" : step.potato == 0 ? ", Potato mode off" : PotatoName(step.potato).c_str(),
       gpu, present, pictures, secs > 0 ? (s.presents - bench.at.presents) / secs : 0.0,
       bench.runCount ? bench.runMs / bench.runCount : 0.0, clock, busy, work, behind,
-      chunks ? static_cast<double>(s.draws - bench.at.draws) / chunks : 0.0, step.dither, step.upscaler);
+      chunks ? static_cast<double>(s.draws - bench.at.draws) / chunks : 0.0, step.dither, step.upscaler, step.tex);
   bench.measuring = false;
   bench.index++;
   if (bench.index >= static_cast<int>(bench.steps.size())) {
@@ -2960,6 +2962,7 @@ bool drawGx() {
   gx->SetFogTint(bloodMistEnv > 0 ? bloodMistEnv : optBloodMist.load());
   static const char *ditherEnv = getenv("RE4_GX_DITHER");  // 0 / 1 wins over the menu
   const BenchStep *benchStep = bench.index >= 0 ? &bench.steps[static_cast<size_t>(bench.index)] : nullptr;
+  gx->SetTexTest(benchStep ? benchStep->tex : 0);
   gx->SetDither(benchStep && benchStep->dither >= 0 ? benchStep->dither == 1
                 : ditherEnv && *ditherEnv           ? *ditherEnv == '1'
                                                     : optDither.load() != 0);
