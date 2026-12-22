@@ -489,8 +489,9 @@ void GxCore::XfWrite(std::uint32_t address, const std::uint32_t *words, std::uin
       XfMemToBlock(a);
     } else if (a >= 0x1000 && a < 0x1058) {
       const std::uint32_t r = a - 0x1000;
+      const bool changed = xfReg[r] != words[i];
       xfReg[r] = words[i];
-      if (r == 0x09 || (r >= 0x0E && r <= 0x12) || r == 0x26 || r >= 0x3F)
+      if (changed && (r == 0x09 || (r >= 0x0E && r <= 0x12) || r == 0x26 || r >= 0x3F))
         keyDirty = true;
       if (r >= 0x20 && r <= 0x26)
         projection = true;

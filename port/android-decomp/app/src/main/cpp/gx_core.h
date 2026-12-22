@@ -50,8 +50,21 @@ inline int Signed11(std::uint32_t v) {
   return (v & 0x400) ? static_cast<int>(v & 0x7FF) - 2048 : static_cast<int>(v & 0x7FF);
 }
 
+// For the maps in memory only (never in a file): a word a step. Fnv's 64-bit multiply for each of the key's bytes was
+// with the lookups about 8 % of the render thread on the Shield Tablet (677 draws a picture).
 struct KeyHash {
-  std::size_t operator()(const ShaderKey &k) const { return static_cast<std::size_t>(Fnv(&k, sizeof(k))); }
+  std::size_t operator()(const ShaderKey &k) const {
+    static_assert(sizeof(ShaderKey) % 4 == 0, "a key of whole words");
+    const auto *p = reinterpret_cast<const unsigned char *>(&k);
+    std::uint32_t h = 0x811C9DC5u;
+    for (std::size_t i = 0; i < sizeof(k); i += 4) {
+      std::uint32_t w;
+      std::memcpy(&w, p + i, 4);
+      h = (h ^ w) * 0x9E3779B1u;
+      h ^= h >> 15;
+    }
+    return h;
+  }
 };
 struct KeyEqual {
   bool operator()(const ShaderKey &a, const ShaderKey &b) const { return std::memcmp(&a, &b, sizeof(a)) == 0; }

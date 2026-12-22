@@ -104,7 +104,7 @@ static void ringCopy(std::mt19937& random)
         const size_t n = i < 100 ? random() % 300 : random() % 2900000;
         const size_t a = random() % 64, b = random() % 64 + 16;
         std::fill(to.begin(), to.end(), 0xA5);
-        copier.Run(to.data() + b, from.data() + a, n, (unsigned) i & 3);
+        copier.Run(to.data() + b, from.data() + a, n, (i & 1) != 0);
         check(std::memcmp(to.data() + b, from.data() + a, n) == 0, "ring copy", i);
         check(to[b - 1] == 0xA5 && to[b + n] == 0xA5, "ring copy beside", i);
     }

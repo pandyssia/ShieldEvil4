@@ -591,12 +591,12 @@ struct GlRenderer final : GxCore {
   bool ringTried = false, ringOn = false;
   double ringCopyMs = 0, ringCopyBytes = 0;  // since the last line of the log
   unsigned ringCopies = 0;
-  // RE4_GX_RING_COPY: the way (RingCopier's bits 0-3), or "cycle": the four in turn, a chunk each, for a comparison
-  // within one run (separate runs differ by the tablet's heat)
+  // RE4_GX_RING_COPY: 0 on this thread alone, 1 shared with a helper (the default), or "cycle": the two in turn, a
+  // chunk each, for a comparison within one run (separate runs differ by the tablet's heat)
   RingCopier ringCopier;
-  unsigned ringHow = 0;
+  bool ringShared = true;
   bool ringCycle = false;
-  double ringWayMs[4] = {}, ringWayMb[4] = {};
+  double ringWayMs[2] = {}, ringWayMb[2] = {};
   // where this chunk's vertices and indices lie (bytes) and the buffer of the vertices
   std::size_t vtxBase = 0, idxBase = 0;
   GLuint drawVbo = 0;
@@ -688,15 +688,14 @@ struct GlRenderer final : GxCore {
       const char *off = std::getenv("RE4_GX_VERTEX_RING"), *persistent = std::getenv("RE4_GX_PERSISTENT");
       const char *way = std::getenv("RE4_GX_RING_COPY");
       ringCycle = way && std::strcmp(way, "cycle") == 0;
-      if (way && *way >= '0' && *way <= '3')
-        ringHow = static_cast<unsigned>(*way - '0');
+      ringShared = !(way && *way == '0');
       ringOn = options.vertexRing && !(off && *off == '0') && !(persistent && *persistent == '0') && BufferStorage();
       GXLOG("GX vertex ring: %s", ringOn ? "on (vertices and indices into buffers mapped for good)"
                                          : "off (a buffer per chunk)");
     }
     if (!ringOn)
       return false;
-    const unsigned how = ringCycle ? ringCopies & 3 : ringHow;
+    const bool shared = ringCycle ? (ringCopies & 1) != 0 : ringShared;
     const std::size_t vbytes = std::max<std::size_t>(chunk.vertexBytes, 4);
     const std::size_t own = static_cast<std::size_t>(chunk.indexCount) * 2, moved = mergeIndices.size() * 2;
     const std::size_t ibytes = std::max<std::size_t>(own + moved, 4);
@@ -712,10 +711,10 @@ struct GlRenderer final : GxCore {
     idxBase = RingAlloc(iring, ibytes);
     const auto copyStart = std::chrono::steady_clock::now();
     if (chunk.vertexBytes)
-      ringCopier.Run(vring.map + vtxBase, chunk.vertices, chunk.vertexBytes, how);
+      ringCopier.Run(vring.map + vtxBase, chunk.vertices, chunk.vertexBytes, shared);
     if (ringCycle) {
-      ringWayMs[how] += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - copyStart).count();
-      ringWayMb[how] += chunk.vertexBytes / 1e6;
+      ringWayMs[shared] += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - copyStart).count();
+      ringWayMb[shared] += chunk.vertexBytes / 1e6;
     }
     if (own)
       std::memcpy(iring.map + idxBase, chunk.indices, own);
@@ -728,9 +727,8 @@ struct GlRenderer final : GxCore {
             ringCopyBytes / 600 / 1024, ringCopyMs / 600, chunk.vertexBytes / 1024.0);
       if (ringCycle) {
         const auto rate = [this](int w) { return ringWayMs[w] > 0 ? ringWayMb[w] / ringWayMs[w] : 0.0; };
-        GXLOG("GX vertex ring, the ways in turn: memcpy %.2f GB/s, lines %.2f, shared %.2f, lines and shared %.2f",
-              rate(0), rate(1), rate(2), rate(3));
-        for (int w = 0; w < 4; w++)
+        GXLOG("GX vertex ring, the ways in turn: alone %.2f GB/s, shared %.2f", rate(0), rate(1));
+        for (int w = 0; w < 2; w++)
           ringWayMs[w] = ringWayMb[w] = 0;
       }
       ringCopyMs = ringCopyBytes = 0;
