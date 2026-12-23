@@ -17,16 +17,52 @@
 #include <string.h>
 
 #ifdef __cplusplus
-#ifndef RE4_GX_FRAME_IO_WRITE_ONLY
 #include <vector>
-#endif
 
 namespace re4gxio {
 
 static const char kMagic[8] = {'R', 'E', '4', 'G', 'X', 'C', 'H', '1'};
 
+inline bool Write(FILE* f, const Re4GxChunk& c, uint32_t frame);
+
+// A chunk with kept draws (RE4_GX_KEPT) as one that holds all it needs.
+inline bool WriteKept(FILE* f, const Re4GxChunk& c, uint32_t frame)
+{
+    std::vector<uint32_t> ops(c.ops, c.ops + c.opWords);
+    std::vector<uint8_t> vertices(c.vertices, c.vertices + c.vertexBytes);
+    std::vector<uint16_t> indices(c.indices, c.indices + c.indexCount);
+    for (uint32_t at = 0; at < c.opWords; at += 1 + (ops[at] >> 8)) {
+        Re4GxDraw d;
+        if ((ops[at] & 0xFF) != RE4_GX_OP_DRAW || (ops[at] >> 8) * 4 < sizeof(d) || at + 1 + (ops[at] >> 8) > c.opWords) {
+            continue;
+        }
+        memcpy(&d, &ops[at + 1], sizeof(d));
+        if (!(d.vertexOffset & RE4_GX_KEPT)) {
+            continue;
+        }
+        const uint8_t* v = c.kept + (d.vertexOffset & ~RE4_GX_KEPT);
+        const uint16_t* i = (const uint16_t*) c.kept + (d.indexOffset & ~RE4_GX_KEPT);
+        d.vertexOffset = (uint32_t) vertices.size();
+        d.indexOffset = (uint32_t) indices.size();
+        vertices.insert(vertices.end(), v, v + (size_t) d.vertexCount * d.stride);
+        indices.insert(indices.end(), i, i + d.indexCount);
+        memcpy(&ops[at + 1], &d, sizeof(d));
+    }
+    Re4GxChunk all = c;
+    all.ops = ops.data();
+    all.vertices = vertices.data();
+    all.vertexBytes = (uint32_t) vertices.size();
+    all.indices = indices.data();
+    all.indexCount = (uint32_t) indices.size();
+    all.kept = nullptr;
+    return Write(f, all, frame);
+}
+
 inline bool Write(FILE* f, const Re4GxChunk& c, uint32_t frame)
 {
+    if (c.kept) {
+        return WriteKept(f, c, frame);
+    }
     const uint32_t head[14] = {c.version,   c.sequence,  c.flags,    c.opWords,   c.vertexBytes,
                                c.indexCount, c.blobBytes, c.xfbAddress, c.xfbWidth, c.xfbHeight,
                                c.draws,     c.vertexCount, c.textureBytes, frame};

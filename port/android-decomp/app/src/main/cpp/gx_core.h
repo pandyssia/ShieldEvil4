@@ -927,6 +927,10 @@ struct GxCore {
   // in-between pass); the state before the first op; after the last op; leaving the API for the app's other code
   virtual void RunBegin() = 0;
   virtual void UploadChunk(const Re4GxChunk &chunk) = 0;
+  // the parts of the core's kept scenery that `chunk` names as new, or all of it, into the renderer's buffer
+  virtual void KeptUpload(const Re4GxChunk &chunk, bool all) { (void) chunk, (void) all; }
+  std::uint32_t keptSequence = 0;
+  bool keptAny = false;  // the buffer holds what the chunks before named
   virtual void RunState() = 0;
   virtual void RunEnd() = 0;
   virtual void RunLeave() = 0;

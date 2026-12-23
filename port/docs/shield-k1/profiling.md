@@ -6,7 +6,7 @@ The first K1 profiles were taken on 2026-12-12 (findings.md sections 12, 13).
 
 From the owner's PC with `adb`, game running at the spot to measure.
 
-- Test switches: `am force-stop com.ast.cubeevil4`, then `am start -n com.ast.cubeevil4/com.ast.re4decomp.MainActivity --es coreSettings 'NAME=1'`. They last until the app is closed. Useful: `RE4_GX_THREADS`, `RE4_GX_REUSE` (0 off, 1 on, 2 check, 3 counts unchanged scenery and whether the cache flushes tell of every change), `RE4_GX_CULL` (0 off, 1 draws beside the picture left out, 2 drawn and checked, 3 the check of the check), `RE4_GX_MIPS_NOW`, `RE4_GX_DRAW_SIZE`.
+- Test switches: `am force-stop com.ast.cubeevil4`, then `am start -n com.ast.cubeevil4/com.ast.re4decomp.MainActivity --es coreSettings 'NAME=1'`. They last until the app is closed. Useful: `RE4_GX_THREADS`, `RE4_GX_REUSE` (0 off, 1 on, 2 check, 3 counts unchanged scenery and whether the cache flushes tell of every change, 4 keeps it in graphics memory, 5 checks what 4 would keep), `RE4_GX_CULL` (0 off, 1 draws beside the picture left out, 2 drawn and checked, 3 the check of the check), `RE4_GX_MIPS_NOW`, `RE4_GX_DRAW_SIZE`.
 - Log: `/sdcard/Android/data/com.ast.cubeevil4/files/logs/core-log.txt`; every 600 pictures it gives the game thread's time, the render thread's split and the ring copy.
 - Thread load: read `/proc/<pid>/task/*/stat` twice, 40 s apart.
 - The GitHub APK is a release build since 2026-12-17, which `run-as` refuses: profiling needs a debug build (`assembleCoreDebug` in the workflow).

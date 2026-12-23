@@ -3,6 +3,7 @@
 #include "gx_core.h"
 
 #include "etc2.h"
+#include "gx_kept.h"
 #include "gx_mips.h"
 #include "gx_outside.h"
 #include "gx_texture.h"
@@ -734,7 +735,7 @@ void GxCore::MergePlan(const Re4GxChunk &chunk) {
                          d.vertexOffset + static_cast<std::uint64_t>(d.vertexCount) * d.stride <= chunk.vertexBytes &&
                          d.indexOffset + static_cast<std::uint64_t>(d.indexCount) <= chunk.indexCount;
       const std::uint32_t first = valid ? d.vertexOffset / d.stride : 0;
-      const std::uint16_t *idx = chunk.indices + d.indexOffset;
+      const std::uint16_t *idx = GxIndices(d, chunk);
       std::uint32_t most = 0;
       if (valid)
         for (std::uint32_t i = 0; i < d.indexCount; i++)
@@ -993,7 +994,7 @@ void GxCore::FlareNote(const Re4GxDraw &d, const Re4GxChunk &chunk, std::uint32_
   unsigned counted = 0;
   const unsigned step = d.vertexCount > 64 ? d.vertexCount / 64 : 1;
   for (std::uint32_t v = 0; v < d.vertexCount; v += step) {
-    const std::uint8_t *at = chunk.vertices + d.vertexOffset + static_cast<std::size_t>(v) * d.stride;
+    const std::uint8_t *at = GxVertices(d, chunk) + static_cast<std::size_t>(v) * d.stride;
     float pos[3];
     std::memcpy(pos, at, 12);
     unsigned row = d.matrices[0] & 63;
@@ -1051,7 +1052,7 @@ bool GxCore::DrawArea(const Re4GxDraw &d, const Re4GxChunk &chunk, int area[4]) 
   const float pr0[4] = {AsFloat(xfReg[0x20]), AsFloat(xfReg[0x21]), AsFloat(xfReg[0x22]), AsFloat(xfReg[0x23])};
   float x0 = 1e9f, y0 = 1e9f, x1 = -1e9f, y1 = -1e9f;
   for (std::uint32_t v = 0; v < d.vertexCount; v++) {
-    const std::uint8_t *at = chunk.vertices + d.vertexOffset + static_cast<std::size_t>(v) * d.stride;
+    const std::uint8_t *at = GxVertices(d, chunk) + static_cast<std::size_t>(v) * d.stride;
     float pos[3];
     std::memcpy(pos, at, 12);
     unsigned row = d.matrices[0] & 63;
@@ -1109,7 +1110,7 @@ int GxCore::LineAxis(const Re4GxDraw &d, const Re4GxChunk &chunk) const {
   auto screen = [&](std::uint32_t v, float out[2]) {
     if (v >= d.vertexCount)
       return false;
-    const std::uint8_t *at = chunk.vertices + d.vertexOffset + static_cast<std::size_t>(v) * d.stride;
+    const std::uint8_t *at = GxVertices(d, chunk) + static_cast<std::size_t>(v) * d.stride;
     float pos[3];
     std::memcpy(pos, at, 12);
     unsigned row = d.matrices[0] & 63;
@@ -1137,7 +1138,7 @@ int GxCore::LineAxis(const Re4GxDraw &d, const Re4GxChunk &chunk) const {
     return std::isfinite(out[0]) && std::isfinite(out[1]);
   };
   unsigned across = 0, upDown = 0;
-  const std::uint16_t *idx = chunk.indices + d.indexOffset;
+  const std::uint16_t *idx = GxIndices(d, chunk);
   for (std::uint32_t i = 0; i + 1 < d.indexCount && i < 512; i += 2) {
     float a[2], b[2];
     if (!screen(idx[i], a) || !screen(idx[i + 1], b))
@@ -1648,7 +1649,7 @@ void GxCore::ShadowCollect(const Re4GxDraw &d, const Re4GxChunk &chunk) {
   shadowVerts.resize(static_cast<std::size_t>(d.vertexCount) * 3);
   double cx = 0.0, cy = 0.0, cz = 0.0;
   for (std::uint32_t v = 0; v < d.vertexCount; v++) {
-    const std::uint8_t *at = chunk.vertices + d.vertexOffset + static_cast<std::size_t>(v) * d.stride;
+    const std::uint8_t *at = GxVertices(d, chunk) + static_cast<std::size_t>(v) * d.stride;
     float pos[3];
     std::memcpy(pos, at, 12);
     unsigned row = d.matrices[0] & 63;
@@ -1691,7 +1692,7 @@ void GxCore::ShadowCollect(const Re4GxDraw &d, const Re4GxChunk &chunk) {
   float *o = out.data() + before;
   shadowUse.assign(d.vertexCount, 0);
   for (std::uint32_t i = 0; i < corners; i++) {
-    const std::uint32_t idx = chunk.indices[d.indexOffset + i];
+    const std::uint32_t idx = GxIndices(d, chunk)[i];
     if (idx >= d.vertexCount) {
       out.resize(before);
       return;
@@ -1769,7 +1770,7 @@ bool GxCore::ShadowCutCollect(const Re4GxDraw &d, const Re4GxChunk &chunk, const
   shadowVerts.resize(static_cast<std::size_t>(d.vertexCount) * 3);
   double cx = 0.0, cy = 0.0, cz = 0.0;
   for (std::uint32_t v = 0; v < d.vertexCount; v++) {
-    const std::uint8_t *vp = chunk.vertices + d.vertexOffset + static_cast<std::size_t>(v) * d.stride;
+    const std::uint8_t *vp = GxVertices(d, chunk) + static_cast<std::size_t>(v) * d.stride;
     float p3[3];
     std::memcpy(p3, vp, 12);
     unsigned row = d.matrices[0] & 63;
@@ -1796,14 +1797,14 @@ bool GxCore::ShadowCutCollect(const Re4GxDraw &d, const Re4GxChunk &chunk, const
   float *o = shadowCutTris.data() + before;
   shadowUse.assign(d.vertexCount, 0);
   for (std::uint32_t i = 0; i < corners; i++) {
-    const std::uint32_t idx = chunk.indices[d.indexOffset + i];
+    const std::uint32_t idx = GxIndices(d, chunk)[i];
     if (idx >= d.vertexCount) {
       shadowCutTris.resize(before);
       return true;
     }
     const float *e = &shadowVerts[static_cast<std::size_t>(idx) * 3];
     float uv[2];
-    std::memcpy(uv, chunk.vertices + d.vertexOffset + static_cast<std::size_t>(idx) * d.stride + uvAt, 8);
+    std::memcpy(uv, GxVertices(d, chunk) + static_cast<std::size_t>(idx) * d.stride + uvAt, 8);
     o[0] = e[0];
     o[1] = e[1];
     o[2] = e[2];
@@ -2676,6 +2677,12 @@ void GxCore::Run(const Re4GxChunk &chunk) {
   // the API's state before the chunk (GL: its caches forgotten, the depth maps the GPU finished since the
   // last chunk to the core, the uniform stream's next place, its vertex array)
   m.RunBegin();
+  // scenery the core keeps (RE4_GX_REUSE=4): what is new of it, also of a chunk whose draws are skipped
+  if (chunk.kept && (m.keptSequence != chunk.sequence || !m.keptAny)) {
+    m.KeptUpload(chunk, !m.keptAny || (chunk.flags & RE4_GX_CHUNK_RESET));
+    m.keptSequence = chunk.sequence;
+    m.keptAny = true;
+  }
   m.holdXfb = (chunk.flags & RE4_GX_CHUNK_HOLD) != 0;
   m.chunkWide = (chunk.flags & RE4_GX_CHUNK_WIDE) != 0;
   m.chunkMovie = (chunk.flags & RE4_GX_CHUNK_MOVIE) != 0;
@@ -2809,8 +2816,7 @@ void GxCore::Draw(const Re4GxDraw &d, const Re4GxChunk &chunk, const MergeCall *
   if (ownerBase && recordDraws && !interpPass)
     recOwnerDrawsNew[ownerBase]++;
   Split(GxStats::kSplitRest);
-  if (d.indexCount == 0 || d.vertexOffset + static_cast<std::uint64_t>(d.vertexCount) * d.stride > chunk.vertexBytes ||
-      d.indexOffset + d.indexCount > chunk.indexCount)
+  if (d.indexCount == 0 || !GxDrawInside(d, chunk))
     return;
   // beside the picture: left out before any state is made for it (the registers it changed wait for the next draw).
   // Not when its triangles are wanted elsewhere: the real-time shadows, the in-between pictures
@@ -3387,7 +3393,8 @@ std::uint32_t GxCore::BlendDraw(const Re4GxDraw &d, const ShaderKey &k, const Re
     }
   }
   // vertices the game moved itself (skinning): positions and normals between the two
-  if (interpPrev && a->vertexCount == d.vertexCount && a->stride == d.stride && a->layout == d.layout &&
+  // (kept vertices, RE4_GX_KEPT, are the same in both)
+  if (interpPrev && !((a->vertexOffset | d.vertexOffset) & RE4_GX_KEPT) && a->vertexCount == d.vertexCount && a->stride == d.stride && a->layout == d.layout &&
       d.stride >= 12 && a->vertexOffset + static_cast<std::uint64_t>(a->vertexCount) * a->stride <=
                             interpPrev->vertexBytes) {
     const std::uint8_t *pa = interpPrev->vertices + a->vertexOffset, *pb = chunk.vertices + d.vertexOffset;
@@ -4157,7 +4164,7 @@ bool GxCore::Outside(const Re4GxDraw &d, const Re4GxChunk &chunk) const {
   v.y0 = static_cast<float>(std::max(0, static_cast<int>(bp[0x20] & 0x7FF) - yoff)) - margin;
   v.x1 = static_cast<float>(std::min(kEfbWidth, static_cast<int>((bp[0x21] >> 12) & 0x7FF) - xoff + 1)) + margin;
   v.y1 = static_cast<float>(std::min(kEfbHeight, static_cast<int>(bp[0x21] & 0x7FF) - yoff + 1)) + margin;
-  return GxDrawOutside(v, xf.posTex, chunk.vertices + d.vertexOffset, d.vertexCount, d.stride,
+  return GxDrawOutside(v, xf.posTex, GxVertices(d, chunk), d.vertexCount, d.stride,
                        (d.layout & RE4_GX_V_MATRIX) && mtxAt < d.stride ? static_cast<int>(mtxAt) : -1, d.matrices[0]);
 }
 
@@ -4191,7 +4198,7 @@ void GxCore::NoteDrawSize(const Re4GxDraw &d, const Re4GxChunk &chunk) {
   float x0 = 1e9f, y0 = 1e9f, x1 = -1e9f, y1 = -1e9f, nearest = 1e9f;
   bool behind = false;
   for (std::uint32_t v = 0; v < d.vertexCount && !behind; v++) {
-    const std::uint8_t *at = chunk.vertices + d.vertexOffset + static_cast<std::size_t>(v) * d.stride;
+    const std::uint8_t *at = GxVertices(d, chunk) + static_cast<std::size_t>(v) * d.stride;
     float pos[3];
     std::memcpy(pos, at, 12);
     unsigned row = d.matrices[0] & 63;

@@ -568,6 +568,10 @@ public final class CoreActivity extends Activity implements InputManager.InputDe
     if (!settings.contains("RE4_GX_CULL=") && "shieldtablet".equals(Build.DEVICE)) {
       coreSettings += ";RE4_GX_CULL=1";
     }
+    // and scenery nobody wrote to since the last picture kept in graphics memory (gx_decode.cpp, storeKept)
+    if (!settings.contains("RE4_GX_REUSE=") && "shieldtablet".equals(Build.DEVICE)) {
+      coreSettings += ";RE4_GX_REUSE=4";
+    }
     // the app's own folder (on the shared storage, else internal), where test switches write (RE4_AUDIO_WAV)
     AppStorage.base(this);
     // Management -> "Delete All Data" (0.99.15, PlayerWipe): the memory card and the instant save go before the core
