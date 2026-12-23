@@ -3,7 +3,7 @@
 **Audience:** AI agents (and humans) working on this fork. Read this file first, then only the files your task needs.
 **Fork:** `pandyssia/ShieldEvil4`, forked from `Andiweli/CubeEvil4-Android` at commit `dd6efc3a` (version 1.3.0).
 **Goal:** make CubeEvil4 run well on the NVIDIA Shield Tablet (Tegra K1, 32-bit ARM, Android 7.0). Today it runs 10-60 fps in the first area depending on view direction and cannot hold 100% game speed (user observation, one tablet).
-**Status (2026-12-16):** `master` is the working state: the layer thread, the play-report fixes and menu changes (findings.md section 20), the NEON and loop work (section 21) and upstream 1.3.5. The owner played the build of `679108de` and reported that everything looks good (no timings taken). Sections tagged `code-read` or `estimate` that predate the measurements are superseded where a `measured-K1` section disagrees.
+**Status (2026-12-22):** `master` is the working state: everything of 2026-12-16 (sections 18, 20, 21), the tuning and float shaders (22-26), and the film grain option, mipmaps at first use, draws beside the picture left out and scenery kept in graphics memory (27-29). The owner played the build of `d7fce35c` ("works great", no timings taken). Sections tagged `code-read` or `estimate` that predate the measurements are superseded where a `measured-K1` section disagrees.
 
 ## Files
 
@@ -42,9 +42,9 @@
 | `estimate` | Reasoned arithmetic or heuristic |
 | `unverified` | Needs a measurement on the K1 before anyone relies on it |
 
-## Open items (as of 2026-12-16)
+## Open items (as of 2026-12-22)
 
-1. Read a play report of the current build: the mipmap cap has no numbers yet.
+1. Kept scenery and left-out draws (sections 28, 29): no numbers yet from a fight, through doors, with the 60 FPS in-between pictures, or at a fixed processor clock.
 2. Profile on the tablet with matching symbols. The NEON work of section 21 is untimed, and most of `libre4_platform.so`'s time is still unnamed.
 3. The village fight and r104 are limited by the render thread, r106 by the GPU (sections 19, 20).
 4. Grain the owner sees: the game has its own film grain, now a menu option (section 27); whether that is what they see is open.
@@ -52,13 +52,14 @@
 6. Releases: the name is "ShieldEvil4" (decisions.md D18). Notes go in `port/android-decomp/docs/releases/shieldevil4-<version>.md`; bump `versionName` and `versionCode` in `port/android-decomp/app/build.gradle`.
 
 7. Play-test the float shaders (section 25): fog, water, fire, menus, movies. A colour that looks wrong: compare with `RE4_GX_TEV_FLOAT=0`.
-8. Next ideas, by expected gain: unchanging scenery kept in GPU memory (the vertex copy, about 4 ms of the render thread), fewer draw commands, smaller vertices. Ruled out by measurement: compressed textures (24), draw order and discard (25), a hand-tuned copy loop (23).
+8. Next ideas: fewer draw commands, smaller vertices. Done: unchanging scenery kept in GPU memory (29). Ruled out by measurement: compressed textures (24), draw order and discard (25), a hand-tuned copy loop (23).
 
 ## Branches
 
 | Branch | What it holds |
 |---|---|
 | `master` | the working state |
+| `shield-grain-mips` | merged into `master` (2026-12-22): sections 27, 28 and 29 |
 | `shield-tuning`, `shield-float-shaders` | merged into `master` (2026-12-22): sections 22, 23 and 25, 26 |
 | `shield-dxt-test`, `shield-shader-test` | test switches behind sections 24 and 25, not to be merged |
 | `shield-loops` | merged into `master` (2026-12-16) |

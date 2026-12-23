@@ -3,15 +3,17 @@
 Diese Datei ist das Gedächtnis zwischen den Sitzungen. Jede Sitzung liest sie
 zuerst und aktualisiert sie am Ende (siehe `CLAUDE.md`).
 
-## Shield Tablet fork: changes to the port (as of 14 Dec 2026, branch `master`)
+## Shield Tablet fork: changes to the port (as of 22 Dec 2026, branch `master`)
 
 Fork `pandyssia/ShieldEvil4` for the NVIDIA Shield Tablet (Tegra K1, 32 bit, Android 7.0). Measurements and
 plan: `port/docs/shield-k1/`. One new patch (0281); `src/` and `include/` are unchanged.
 
-- **Scenery kept in graphics memory (22 Dec 2026, branch `shield-grain-mips`, no new patch):** `RE4_GX_REUSE=4`, on by
+- **Scenery kept in graphics memory (22 Dec 2026, no new patch):** `RE4_GX_REUSE=4`, on by
   default on the Shield Tablet (`runtime/gx_decode.cpp`, `gx_gl.cpp`; `shield-k1/findings.md` section 29). Checked at the
-  lake and in r108; fights, doors and events not tested.
-- **Film grain, mipmaps at first use (22 Dec 2026, branch `shield-grain-mips`, no new patch):** bit 7 of the mask of
+  lake and in r108, then played by the owner; fights, doors and events not checked one by one.
+- **3D draws beside the picture left out (22 Dec 2026, no new patch):** `RE4_GX_CULL=1`, on by default on the Shield
+  Tablet (`gx_outside.h`, `gx_core.cpp`; section 28). Off with real-time shadows and the 60 FPS in-between pictures.
+- **Film grain, mipmaps at first use (22 Dec 2026, no new patch):** bit 7 of the mask of
   `re4_core_set_potato` leaves the game's film grain out (`runtime/potato.cpp`, menu "Film grain"); `RE4_GX_MIPS_NOW=1` on
   the Shield makes a texture's mipmaps before its first use. Checked on the tablet (`port/docs/shield-k1/findings.md`
   section 27); the runtime test `film grain` was only checked for syntax, not run.
@@ -21,8 +23,8 @@ plan: `port/docs/shield-k1/`. One new patch (0281); `src/` and `include/` are un
 - **Android 7 (API < 26):** `CoreAudio` sets a position notification; otherwise the sound thread of the
   32-bit app spins in an endless loop (about one whole CPU core).
 - **Shield Tablet (`Build.DEVICE` = `shieldtablet`):** vertex ring and two vertex helper threads by default.
-- **Test switch `RE4_GX_REUSE`** (`gx_decode.cpp`; 1 = reuse converted display lists, 2 = verify):
-  off, because it brought no gain.
+- **Test switch `RE4_GX_REUSE`** (`gx_decode.cpp`): 0 = off, 1 = reuse converted display lists checked by hash (no
+  gain), 2 = verify that, 3 = count unchanged scenery, 4 = keep it in graphics memory (Shield default), 5 = verify that.
 - **Log line "GX vertex ring: … copied in …"** (`gx_gl.cpp`): size and duration of the ring copy every 600 frames.
 - **APK build with GitHub Actions:** `.github/workflows/android.yml`.
 - **Command input of the GX layer** (`gx_fifo.cpp` `put`, `gx_decode.cpp` `feed`/`drain`): one fixed buffer; a

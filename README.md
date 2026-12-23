@@ -23,7 +23,9 @@ discs of your own copy.
 | Vertex ring buffer on by default | the app's benchmark at 2× went from 24.6 to 29.4 pictures a second |
 | Fixed a sound thread that ran in a busy loop on 32-bit Android 7 | freed almost a whole processor core |
 | Faster texture decoding, skinning, sound mixing and texture fingerprinting (NEON) | not timed on the tablet |
-| Mipmaps made off the graphics thread, with storage for all levels at once | no hitches from building them |
+| Mipmaps made before a texture is first drawn (Shield Tablet only) | textures no longer sharpen in steps; a new view's first picture takes longer (129 instead of 115 ms at the lake) |
+| 3D objects completely outside the picture are not drawn (Shield Tablet only) | about 2.5 ms a picture off the render thread at the lake |
+| Unchanging scenery stays in graphics memory (Shield Tablet only) | 3-7 ms less copying a picture; no frame rate gain measured where the graphics chip is the limit |
 
 The 32-bit build therefore **needs a processor with VFPv4** (Cortex-A7, A15 or newer). It does not run on
 Cortex-A8 or A9 devices. Measurements and notes are in [port/docs/shield-k1/](port/docs/shield-k1/README.md).
@@ -34,6 +36,7 @@ Cortex-A8 or A9 devices. Measurements and notes are in [port/docs/shield-k1/](po
 - Texture filter choices: Bilinear, Trilinear, and 2× to 16× anisotropic.
 - "Distance sharpness" (mipmap bias): Normal, Sharp or Sharpest.
 - "Smooth cutout edges" (alpha to coverage with MSAA), off by default.
+- "Film grain": the game's own grain on or off, on by default.
 
 ### Menu and app
 
