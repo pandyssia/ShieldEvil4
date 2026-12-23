@@ -507,3 +507,21 @@ files read and ARAM copies, by KB. Every display list is compared by hash with i
   the render thread in the lake, 3-7 ms in r108, and most of the helpers' conversion. No gain where the GPU limits.
 - **Not checked:** a room change through a door, fights, events, other rooms, loading a save in play. Kept vertices must also
   go when a room's memory is used again; files read are noted, a CPU decompression into place is not unless it is flushed.
+
+## 29. Scenery kept in graphics memory (`RE4_GX_REUSE=4`): first build crashes, second not built (2026-12-22, branch `shield-grain-mips`)
+
+Idea and rules: the comment above `struct Kept` in `port/whole/runtime/gx_decode.cpp`. The core keeps converted lists in
+one 24 MB memory, the renderer mirrors it in a mapped buffer. Off: `RE4_GX_REUSE=0`. Check: `=5`.
+
+First build `6463a772`, lake view (`measured-K1`):
+
+- Check mode, 7 x 300 pictures: 0 kept lists differed from a fresh conversion, 0 changes nobody told of, 4.8 MB used.
+- Only 102-114 of about 700 lists (43-46 % of the list vertices) were kept, where section 28 found 500-615 lists unchanged.
+  Lists that also hold state commands were refused. That they are the missing ones is `not proven`.
+- **`=4` crashes at the start**, and it is the Shield's default in that build: do not install it. `WriteKept`
+  (`re4_gx_frame_io.h`) used `std::vector` in `core_api.cpp`, which is in `libre4_main.so`. There `new` is the game's heap, and
+  the exported `vector<unsigned char>` insert was taken by `libre4_platform.so` too: the decoder's thread allocated from
+  the game's heap. **Rule: no STL in what the game's library compiles.**
+
+Fixed in the source, **not built, not run**: `WriteKept` uses `malloc`; state commands in a list are kept as steps and
+done again between the kept draws; the log line says why lists are not kept. Speed of `=4`: **not measured**.

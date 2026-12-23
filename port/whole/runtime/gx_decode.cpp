@@ -1840,16 +1840,16 @@ void reuseNewPicture()
 // is good as long as nobody told of a write to it or to the arrays it reads (noteWritten: the game's cache flushes,
 // files, ARAM); port/docs/shield-k1/findings.md section 28 measured that this tells of every change. It is kept from
 // the second time it comes without a write in between; one that keeps changing (a skinned figure) waits longer each time.
-// Only lists that hold nothing but draws. As a safety net one kept list every second picture is compared by hash.
+// The commands between the draws (materials, matrices) are done each time as ever. As a safety net one kept list every second picture is compared by hash.
 // RE4_GX_REUSE=5 (a check, slow): converted all the same and compared with what is kept.
 struct Kept {
     enum State { kNew, kSeen, kPending, kValid } state = kNew;
-    bool never = false;             // holds more than draws
     u32 serial = 0;                 // gWriteSerial when its memory was read (or the list last seen)
     u32 changes = 0, retryAt = 0, lastUsed = 0;
     Range range[12] = {};
     u32 at = 0, bytes = 0;          // its place in the arena
     std::vector<Re4GxDraw> draws;
+    std::vector<u32> steps;         // the list in order: kDrawStep (the next of `draws`) or a command, its byte in the list
     u32 commands = 0, vertices = 0;
     u64 hash = 0;                   // the safety net's, from its first turn on
     bool hashed = false;
@@ -1863,8 +1863,10 @@ struct Keep {  // a list just converted, to be kept once the jobs are done
 };
 struct KeptStats {
     double lists, replayed, vertices, replayedVertices, kept, keptBytes, changed;
+    double fresh, written, waiting, other;  // not kept, by why
     u32 pictures, full, differed, untold;
 };
+const u32 kDrawStep = 0xFFFFFFFFu;
 const u32 kArenaBytes = 24u << 20;
 const u32 kKeepAPicture = 1u << 20;  // bytes newly kept in one picture at most (a new place: spread over some)
 const u32 kArenaRest = 12;           // chunks before a freed place is used again (the slots, the GPU's pictures)
@@ -1876,9 +1878,10 @@ std::deque<ArenaOld> gArenaOld;      // freed, not yet to be used again
 std::unordered_map<ReuseKey, Kept, ReuseKeyHash> gKept;
 std::vector<Keep> gKeeps;
 std::vector<Re4GxDraw> gKeepDraws;   // the draws of the list being read
+std::vector<u32> gKeepSteps;
 Kept* gKeepEntry;
 u32 gKeepSerial, gKeepCommands;
-bool gKeepPure, gKeepCheck;
+bool gKeepCheck;
 size_t gKeepFirstIndex;
 KeptStats gKeptStats;
 u32 gKeptSequence, gKeptLeft, gKeptTold;
@@ -1931,6 +1934,7 @@ void keptDrop(Kept& e)
         e.bytes = 0;
     }
     e.draws.clear();
+    e.steps.clear();
     e.hashed = false;
     e.state = Kept::kNew;
 }
@@ -2009,17 +2013,19 @@ void keptNewPicture()
         const KeptStats& t = gKeptStats;
         re4_log("GX kept scenery, per picture: %.0f of %.0f lists and %.0f of %.0f list vertices kept from before; %.1f "
                 "newly kept (%.0f KB), %.1f changed; %.1f MB of %u in use up to, %u lists known; %u times full, %u changes "
-                "nobody told of, %u differed", t.replayed / 300, t.lists / 300, t.replayedVertices / 300, t.vertices / 300,
+                "nobody told of, %u differed; not kept: %.1f first seen, %.1f written to, %.1f waiting, %.1f other", t.replayed / 300, t.lists / 300, t.replayedVertices / 300, t.vertices / 300,
                 t.kept / 300, t.keptBytes / 1024 / 300, t.changed / 300, gArenaTop / 1048576.0, kArenaBytes >> 20,
-                (unsigned) gKept.size(), t.full, t.untold, t.differed);
+                (unsigned) gKept.size(), t.full, t.untold, t.differed, t.fresh / 300, t.written / 300, t.waiting / 300,
+                t.other / 300);
         gKeptStats = KeptStats();
     }
 }
 
 void bindTextures();
+size_t command(const u8* p, size_t n, size_t* need, bool be, int depth);
 
 // A display list begins: true when its draws are kept and emitted, nothing of it is left to read.
-bool keptBegin(const ReuseKey& key)
+bool keptBegin(const ReuseKey& key, bool be)
 {
     gKeepEntry = nullptr;
     keptNewPicture();
@@ -2029,13 +2035,15 @@ bool keptBegin(const ReuseKey& key)
     Kept& e = gKept[key];
     e.lastUsed = gSequence;
     gKeptStats.lists++;
-    if (e.never || e.state == Kept::kPending) {
+    if (e.state == Kept::kPending) {
+        gKeptStats.waiting++;
         return false;
     }
     gKeepCheck = false;
     if (e.state == Kept::kValid) {
         if (keptWritten(key.list, key.size, e.range) > e.serial) {
             gKeptStats.changed++;
+            gKeptStats.written++;
             keptDrop(e);
             e.changes = std::min(e.changes + 1, 7u);
             e.retryAt = gSequence + (1u << e.changes);
@@ -2043,13 +2051,16 @@ bool keptBegin(const ReuseKey& key)
         }
         if (gReuseMode == 4) {
             e.changes = 0;
-            if (e.draws.empty()) {
-                return true;
-            }
-            bindTextures();
             Chunk* c = chunk();
-            for (const Re4GxDraw& d : e.draws) {
-                emit(RE4_GX_OP_DRAW, (const u32*) &d, sizeof(Re4GxDraw) / 4);
+            u32 next = 0;
+            for (const u32 step : e.steps) {
+                if (step == kDrawStep) {
+                    bindTextures();
+                    emit(RE4_GX_OP_DRAW, (const u32*) &e.draws[next++], sizeof(Re4GxDraw) / 4);
+                } else {
+                    size_t need = 0;
+                    command(key.list + step, key.size - step, &need, be, 1);
+                }
             }
             c->lastDrawEnd = 0;  // nothing joins them
             c->view.draws += (u32) e.draws.size();
@@ -2068,8 +2079,10 @@ bool keptBegin(const ReuseKey& key)
     } else if (e.state == Kept::kNew) {  // the first time: only seen
         e.state = Kept::kSeen;
         e.serial = gWriteSerial.load();
+        gKeptStats.fresh++;
         return false;
     } else if (gSequence < e.retryAt || gKeptLeft == 0) {
+        gKeptStats.waiting++;
         return false;
     }
     gRun = ListRun();
@@ -2078,9 +2091,9 @@ bool keptBegin(const ReuseKey& key)
     gRun.size = key.size;
     gKeepEntry = &e;
     gKeepSerial = gWriteSerial.load();  // (before its memory is read: a write from now on is told of later)
-    gKeepPure = true;
     gKeepCommands = 0;
     gKeepDraws.clear();
+    gKeepSteps.clear();
     gKeepFirstIndex = chunk()->indices.size();
     return false;
 }
@@ -2089,8 +2102,9 @@ void keptEnd()
 {
     Kept& e = *gKeepEntry;
     gKeepEntry = nullptr;
-    if (!gKeepPure || !gRun.chunk || gKeepDraws.empty()) {
-        e.never = !gKeepPure;
+    if (!gRun.chunk || gKeepDraws.empty()) {  // no draw in it
+        gKeptStats.other++;
+        e.retryAt = gSequence + 120;
         return;
     }
     if (!gKeepCheck) {
@@ -2100,10 +2114,12 @@ void keptEnd()
         if (!still) {
             e.changes = std::min(e.changes + 1, 7u);
             e.retryAt = gSequence + (1u << e.changes);
+            gKeptStats.written++;
             return;
         }
         memcpy(e.range, gRun.range, sizeof(e.range));
         e.draws = gKeepDraws;
+        e.steps = gKeepSteps;
         e.commands = gKeepCommands;
         e.vertices = gRun.vertices;
     }
@@ -2146,6 +2162,7 @@ void storeKept()
         if (!arenaTake(bytes, k.stride, &at)) {
             gKeptStats.full++;
             e.draws.clear();
+            e.steps.clear();
             e.state = Kept::kSeen;
             e.retryAt = gSequence + 120;
             continue;
@@ -2205,7 +2222,7 @@ bool reuseBegin(const u8* list, u32 size, bool be)
     }
     const ReuseKey key{list, size, hashWords(state, n)};
     if (gReuseMode >= 4) {
-        return keptBegin(key);
+        return keptBegin(key, be);
     }
     Reuse& e = gReuse[key];
     e.lastUsed = gSequence;
@@ -2402,6 +2419,11 @@ void reuseEnd()
         keptEnd();
         gRun.mode = kNoReuse;
         return;
+    }
+    if (gReuseMode >= 4 && gKeepEntry) {  // given up on the way (an array moved, the vertices in two pieces)
+        gKeptStats.other++;
+        gKeepEntry->retryAt = gSequence + 120;
+        gKeepEntry = nullptr;
     }
     if (gRun.mode == kWatch) {
         if (gRun.chunk && gRun.end > gRun.start) {
@@ -2639,6 +2661,7 @@ void draw(u8 op, u32 count, const u8* data, bool be, bool stable)
     }
     if (keep) {
         gKeepDraws.push_back(d);
+        gKeepSteps.push_back(kDrawStep);
     }
     emit(RE4_GX_OP_DRAW, (const u32*) &d, words);
     c->lastDrawEnd = c->ops.size();
@@ -3091,14 +3114,19 @@ void callDisplayList(u32 address, u32 size, int depth)
     size_t at = 0;
     while (at < size) {
         size_t need = 0;
-        // (a kept list holds draws and nothing else; 0x44, 0x48 and the padding do nothing here)
+        // (a list to be kept: its commands are done again each time, so no draw may join over one; 0x44, 0x48 and
+        // the padding do nothing here)
         const u8 op = list[at];
-        if (op < 0x80 && op != 0x00 && op != 0x44 && op != 0x48) {
-            gKeepPure = false;
+        const bool step = gRun.mode == kKeep && op < 0x80 && op != 0x00 && op != 0x44 && op != 0x48;
+        if (step) {
+            gKeepSteps.push_back((u32) at);
         }
         size_t used = command(list + at, size - at, &need, be, depth + 1);
         if (used == 0) {
             break;  // a command cut off at the end of the list
+        }
+        if (step && chunk()) {
+            chunk()->lastDrawEnd = 0;
         }
         at += used;
     }
