@@ -28,8 +28,8 @@ Savings are estimates for the game thread, not measurements.
 Counted on the lake (findings.md section 27): 16-18 % of the draws lie beside the picture and can go without any visible change;
 those of up to 16 x 16 pixels are another 18-21 %. The first kind is left out now (section 28): 2.5 ms less for the render thread.
 
-Next: keep unchanging scenery in GPU buffers, renewed when the game's cache flushes tell of a change (section 28: they told of
-every change except one list read during its write).
+Unchanging scenery is kept in graphics memory (section 29, default on the Shield). Open: a test in a fight, through doors,
+with the 60 FPS in-between pictures, and at a fixed processor clock.
 
 Tried without gain: reuse of converted vertices (`RE4_GX_REUSE`, sections 10, 11) and a ring mapping without the coherent bit (section 15). Dropped: replacing the SDK's GX functions, packing the vertex format.
 

@@ -508,20 +508,28 @@ files read and ARAM copies, by KB. Every display list is compared by hash with i
 - **Not checked:** a room change through a door, fights, events, other rooms, loading a save in play. Kept vertices must also
   go when a room's memory is used again; files read are noted, a CPU decompression into place is not unless it is flushed.
 
-## 29. Scenery kept in graphics memory (`RE4_GX_REUSE=4`): first build crashes, second not built (2026-12-22, branch `shield-grain-mips`)
+## 29. Scenery kept in graphics memory (`RE4_GX_REUSE=4`, `measured-K1`, 2026-12-22, build `d7fce35c`)
 
 Idea and rules: the comment above `struct Kept` in `port/whole/runtime/gx_decode.cpp`. The core keeps converted lists in
-one 24 MB memory, the renderer mirrors it in a mapped buffer. Off: `RE4_GX_REUSE=0`. Check: `=5`.
+one 24 MB memory, the renderer mirrors it in a mapped buffer. Default on the Shield; off: `RE4_GX_REUSE=0`; check: `=5`.
 
-First build `6463a772`, lake view (`measured-K1`):
+One run each, lake benchmark 85 s; r108 from the instant save: 22 s still, a 10 s walk, the save loaded again.
 
-- Check mode, 7 x 300 pictures: 0 kept lists differed from a fresh conversion, 0 changes nobody told of, 4.8 MB used.
-- Only 102-114 of about 700 lists (43-46 % of the list vertices) were kept, where section 28 found 500-615 lists unchanged.
-  Lists that also hold state commands were refused. That they are the missing ones is `not proven`.
-- **`=4` crashes at the start**, and it is the Shield's default in that build: do not install it. `WriteKept`
-  (`re4_gx_frame_io.h`) used `std::vector` in `core_api.cpp`, which is in `libre4_main.so`. There `new` is the game's heap, and
-  the exported `vector<unsigned char>` insert was taken by `libre4_platform.so` too: the decoder's thread allocated from
-  the game's heap. **Rule: no STL in what the game's library compiles.**
+| Per picture | Lake, off | Lake, on | r108, off | r108, on |
+|---|---|---|---|---|
+| List vertices kept from before | 0 | 70-74 % | 0 | 88 % |
+| Vertex copy on the render thread | 5.2 ms | 1.4 ms | 3.6-7.9 ms | 0.4-1.1 ms |
+| Render thread, processor time | 23.2 ms | 23.5 ms | 11.7-15.1 ms | 11.3-14.7 ms |
+| Processor clock (logged) | 2006 MHz | 1445 MHz | 2218 MHz | 1734-2218 MHz |
 
-Fixed in the source, **not built, not run**: `WriteKept` uses `malloc`; state commands in a list are kept as steps and
-done again between the kept draws; the log line says why lists are not kept. Speed of `=4`: **not measured**.
+- **The render thread's total hardly falls in ms.** At the lake the clock was 28 % lower at the same time, so fewer cycles were
+  used; that the governor lowered it because of the saving is `likely`, not proven. A test at a fixed clock is missing.
+- Lake: time per chunk 35.0 ms both ways, GPU 30.9 against 31.5 ms: no frame rate gain, the GPU limits.
+- Check mode (lake, 2100 pictures, twice): 0 differences. In `=4`: 0 changes nobody told of. At most 7.1 of 24 MB used.
+- Pictures with it on and off look the same (r108 at the save, by eye). No fault seen after the walk and the second load.
+- The check mode compares a list once a picture, further uses count as "waiting": its 105 of 700 lists are the different
+  ones, not a sign of refused lists.
+- **The first build (`6463a772`) crashes at the start with `=4`: do not install it.** `WriteKept` (`re4_gx_frame_io.h`) used
+  `std::vector` in `core_api.cpp`, which is in `libre4_main.so`. There `new` is the game's heap, and the exported
+  `vector<unsigned char>` insert was taken by `libre4_platform.so` too. **Rule: no STL in what the game's library compiles.**
+- **Not tested:** fights, doors to another room, events, the 60 FPS in-between pictures, a long play session, the helpers' time.
