@@ -532,4 +532,5 @@ One run each, lake benchmark 85 s; r108 from the instant save: 22 s still, a 10 
 - **The first build (`6463a772`) crashes at the start with `=4`: do not install it.** `WriteKept` (`re4_gx_frame_io.h`) used
   `std::vector` in `core_api.cpp`, which is in `libre4_main.so`. There `new` is the game's heap, and the exported
   `vector<unsigned char>` insert was taken by `libre4_platform.so` too. **Rule: no STL in what the game's library compiles.**
-- **Not tested:** fights, doors to another room, events, the 60 FPS in-between pictures, a long play session, the helpers' time.
+- The owner played this build afterwards: "works great" (what was played is not recorded).
+- **Not measured or checked one by one:** fights, doors to another room, events, the 60 FPS in-between pictures, the helpers' time.
