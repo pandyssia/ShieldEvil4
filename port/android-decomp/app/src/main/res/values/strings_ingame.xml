@@ -98,6 +98,8 @@
     <string name="ingame_flares_help">Lens flares: faint coloured rings from the brightest lights, as a camera lens makes them. Halos + lens flares: also a soft glow at candles, torches and lamps.</string>
     <string name="ingame_bloom">Bloom</string>
     <string name="ingame_bloom_help">Bloom: the brightest parts (lamps, fire, sunlight) glow softly; the HUD and menus stay sharp. Off while a Potato mode setting is on.</string>
+    <string name="ingame_film_grain">Film grain</string>
+    <string name="ingame_film_grain_help">Film grain: the fine moving noise the game itself lays over the picture. Off gives a cleaner picture; rain and dust stay.</string>
     <string name="ingame_dof">Depth of field</string>
     <string name="ingame_dof_focus">Focus</string>
     <string name="ingame_dof_dynamic">Dynamic</string>

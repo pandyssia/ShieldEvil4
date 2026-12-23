@@ -89,6 +89,8 @@
     <string name="ingame_flares_help">Блики объектива: слабые цветные кольца от самых ярких источников света, как в объективе камеры. Ореолы + блики: дополнительно мягкое свечение у свечей, факелов и ламп.</string>
     <string name="ingame_bloom">Bloom</string>
     <string name="ingame_bloom_help">Bloom: самые яркие места (лампы, огонь, солнечный свет) мягко светятся; интерфейс и меню остаются чёткими. Выключен, пока включена настройка режима Potato.</string>
+    <string name="ingame_film_grain">Зернистость плёнки</string>
+    <string name="ingame_film_grain_help">Зернистость плёнки: мелкий подвижный шум, который сама игра накладывает на изображение. Без него картинка чище; дождь и пыль остаются.</string>
     <string name="ingame_dof">Глубина резкости</string>
     <string name="ingame_dof_focus">Фокус</string>
     <string name="ingame_dof_dynamic">Динамический</string>

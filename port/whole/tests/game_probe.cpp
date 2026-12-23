@@ -3000,6 +3000,55 @@ extern "C" int re4probe_potato(void)
     return bad;
 }
 
+// The app menu's "Film grain" (runtime/potato.cpp, bit 7 of the mask): a screen sheet (esp 0x04) that jumps at random is
+// left out, in events too; one that only scrolls (rain, dust) and other effects stay, and so does everything with the
+// bit off. Bits: each failed case.
+class ProbeSheet : public cEsp {  // as cEsp04 (src/game/esp04.cpp), which no header has
+public:
+    Vec basePos;
+    u8 repeat;
+    s8 randX;
+    s8 randY;
+    s8 alphaRate;
+    u8 alphaWait;
+};
+
+extern "C" int re4probe_film_grain(void)
+{
+    const int keepMask = re4_potato_mask();
+    u32 keepSta[4];
+    memcpy(keepSta, pG->Status_flg, sizeof(keepSta));
+    static ProbeSheet sheet;
+    static cEsp other;
+    int bad = 0;
+    auto make = [](s8 jumpX, s8 jumpY) {
+        sheet.m_Id = 0x04;
+        sheet.info.owner = EFF_SST;
+        sheet.info.Core_flg = 0x4001;
+        sheet.m_pMod = 0;
+        sheet.m_Size_base_x = sheet.m_Size_base_y = 256.0f;
+        sheet.repeat = 3;
+        sheet.randX = jumpX;
+        sheet.randY = jumpY;
+        return &sheet;
+    };
+    StaFlagOff(pG, STA_EVENT);
+    re4_potato_set(0);
+    bad |= re4_esp_skip(make(100, 110)) ? 1 : 0;       // off: drawn
+    re4_potato_set(0x80);
+    bad |= !re4_esp_skip(make(100, 110)) ? 2 : 0;      // r100's sheet: grain
+    bad |= !re4_esp_skip(make(0, 110)) ? 4 : 0;        // one direction is enough
+    bad |= re4_esp_skip(make(0, 0)) ? 8 : 0;           // a scrolling sheet stays
+    other.m_Id = 0x15;
+    bad |= re4_esp_skip(&other) ? 0x10 : 0;            // rain particles stay
+    bad |= re4_potato_no_shadows() ? 0x20 : 0;         // no Potato switch goes on with it
+    StaFlagOn(pG, STA_EVENT);
+    bad |= !re4_esp_skip(make(100, 110)) ? 0x40 : 0;   // out in events too
+    memcpy(pG->Status_flg, keepSta, sizeof(keepSta));
+    re4_potato_set(keepMask < 0 ? 0 : keepMask);
+    return bad;
+}
+
 extern "C" unsigned short re4_quick_weapon_arm(cItem* p);
 
 // Quick weapon switch (1.2.1, runtime/quick_weapon.cpp re4_quick_weapon_arm): the weapon it loads keeps the parts the

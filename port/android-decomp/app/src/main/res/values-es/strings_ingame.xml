@@ -89,6 +89,8 @@
     <string name="ingame_flares_help">Destellos de lente: tenues anillos de colores desde las luces más brillantes, como los de un objetivo de cámara. Halos + destellos: además, un brillo suave en velas, antorchas y lámparas.</string>
     <string name="ingame_bloom">Bloom</string>
     <string name="ingame_bloom_help">Bloom: las partes más brillantes (lámparas, fuego, luz del sol) brillan suavemente; el HUD y los menús siguen nítidos. Desactivado mientras haya un ajuste del Modo Potato activo.</string>
+    <string name="ingame_film_grain">Grano de película</string>
+    <string name="ingame_film_grain_help">Grano de película: el ruido fino y móvil que el propio juego pone sobre la imagen. Desactivado, la imagen es más limpia; la lluvia y el polvo se mantienen.</string>
     <string name="ingame_dof">Profundidad de campo</string>
     <string name="ingame_dof_focus">Enfoque</string>
     <string name="ingame_dof_dynamic">Dinámico</string>

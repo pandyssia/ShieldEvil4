@@ -2,6 +2,7 @@
 // output. The heap allocator itself is the SDK's own OSAlloc.c/OSArena.c
 // (src/lib), compiled unchanged into libre4_main.
 #include "re4_runtime.h"
+#include "gx_internal.h"
 
 #include <stdarg.h>
 #include <stdio.h>
@@ -330,12 +331,12 @@ void OSSetSoundMode(unsigned mode)
     gSoundMode = mode;
 }
 
-// Caches and the locked cache: coherent host memory, nothing to do.
-void DCFlushRange(void*, unsigned) {}
-void DCFlushRangeNoSync(void*, unsigned) {}
-void DCInvalidateRange(void*, unsigned) {}
-void DCStoreRange(void*, unsigned) {}
-void DCStoreRangeNoSync(void*, unsigned) {}
+// Caches and the locked cache: coherent host memory, nothing to do (the decoder may note what was written).
+void DCFlushRange(void* p, unsigned n) { re4gx::noteWritten(p, n); }
+void DCFlushRangeNoSync(void* p, unsigned n) { re4gx::noteWritten(p, n); }
+void DCInvalidateRange(void* p, unsigned n) { re4gx::noteWritten(p, n); }
+void DCStoreRange(void* p, unsigned n) { re4gx::noteWritten(p, n); }
+void DCStoreRangeNoSync(void* p, unsigned n) { re4gx::noteWritten(p, n); }
 void LCEnable(void) {}
 void PPCSync(void) {}
 

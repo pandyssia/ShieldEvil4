@@ -92,10 +92,15 @@ inline void GxKeepCoverage(std::uint8_t *rgba, unsigned w, unsigned h, float cov
   const std::size_t n = static_cast<std::size_t>(w) * h;
   if (n == 0)
     return;
+  // (counted by alpha value once, not over every texel at every step: the render thread makes these at a texture's
+  // first use on the Shield Tablet)
+  std::size_t count[256] = {};
+  for (std::size_t i = 0; i < n; i++)
+    count[rgba[i * 4 + 3]]++;
   const auto share = [&](float scale) {
     std::size_t in = 0;
-    for (std::size_t i = 0; i < n; i++)
-      in += std::min(255.0f, rgba[i * 4 + 3] * scale) >= 128.0f;
+    for (int a = 0; a < 256; a++)
+      in += std::min(255.0f, static_cast<float>(a) * scale) >= 128.0f ? count[a] : 0;
     return static_cast<float>(in) / static_cast<float>(n);
   };
   float lo = 0.5f, hi = 4.0f;

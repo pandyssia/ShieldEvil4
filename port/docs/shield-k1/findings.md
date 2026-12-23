@@ -430,3 +430,107 @@ stay. A play report therefore has no performance figures unless the switch was s
 After a change to the shaders' text the preparation (`re4-gx-warm`, 11,287 entries) makes all programs anew: not finished after
 7.5 minutes in the title's demo movies. It keeps what it has made and goes on at the next start; it is done when the log says
 `GX programs made ahead on a thread of its own`. Plan for it before a play test, on a charger.
+
+## 27. Film grain, mipmaps at first use, small draws (`measured-K1`, 2026-12-22, branch `shield-grain-mips`)
+
+**Film grain.** The game's own noise is effect type 04 (`src/game/esp04.cpp`), a sheet of tiles over the whole picture that
+jumps to a random place every frame. Section 20's "no grain pass in the game" was wrong. The lead came from the RE4 VR
+project, which hides all of type 04; here only sheets with a random jump count, as type 04 can also be rain or dust.
+- Menu: Display > Effects > "Film grain", on by default. Bit 7 of the Potato mask (`runtime/potato.cpp`), no new patch.
+  Only the drawing is skipped, so the game's random numbers stay the same.
+- A log line names each kind of sheet once (`screen sheet: ...`). Seen: r11b (jump 110 x 110) and r108 (100 x 110), both
+  grain. The rain in r11b is not type 04. No sheet without a jump has been seen yet.
+- r108, standing still, off / on / off, four pictures each: the ground's brightness 22.27 / 22.47 / 22.27 of 255. So the
+  switch works, but the grain is very faint there. Whether it is the grain the owner sees is **open**.
+- Not measured: its GPU time.
+
+**Mipmaps at first use** (`RE4_GX_MIPS_NOW=1`, set for `shieldtablet`; `GxCore::MipsAtOnce`). The GPU makes the levels
+(`glGenerateMipmap`) before a texture is first drawn; cut-outs (foliage, hair) are made on the render thread, their coverage
+kept as before. Nothing is swapped in later. Lake benchmark, one run each way (1080p output, 3x, no MSAA, no upscaler):
+
+| Picture | Swapped in later: mipmap time, whole picture | At first use |
+|---|---|---|
+| first of the room (112 textures) | 0 ms, 115 ms | 50.5 ms, 129 ms |
+| third (10 textures) | 15.9 ms, 75 ms | 1.9 ms, 62 ms |
+| the next ones with new textures | 3.7-11.3 ms | 0.5-2.4 ms |
+
+Pictures a second the same within the runs' spread (26.7-27.9). One run each; the village and foliage by eye not checked.
+
+**Small and distant draws** (`RE4_GX_DRAW_SIZE=1`; the box a draw's vertices fill, pixels of the game's 640 x 448). The
+lake's view turns; averages of two halves of the turn, 3D draws only:
+
+| | Heavier half | Lighter half |
+|---|---|---|
+| Draws, vertices a picture | 731, 117,000 | 704, 94,000 |
+| Beside the picture (seen by nobody) | 114 (16 %) | 128 (18 %) |
+| On it, up to 64 px (8 x 8) | 58 (8 %) | 67 (9 %) |
+| On it, 65 to 256 px (16 x 16) | 73 (10 %) | 84 (12 %) |
+
+- Skipping what is beside the picture changes nothing on it and saves about as many draws as every one up to 256 px.
+- "Beside" is a lower bound: a draw that reaches behind the camera counts as large, even if all of it is behind.
+- These draws hold few vertices (beside: about 4 % and 2 %), so the gain is in draw calls on the render thread, not in the
+  GPU's time, which limits this view. No time was measured; the village fight, limited by the render thread, was not counted.
+
+**Tablet traps:** in Console Mode without HDMI a system dialog comes up again and again, and a blind `input tap` can hit
+"Exit Console Mode". Look for the button with `uiautomator dump` before every tap. With the menu's error log off, the lines
+are only in `logcat`.
+
+## 28. Draws beside the picture left out; unchanging scenery told by the cache flushes (`measured-K1`, 2026-12-22, `c8eedeb5`)
+
+**Draws beside the picture** (`RE4_GX_CULL=1`, set for `shieldtablet`; `gx_outside.h`, `GxCore::Outside`). A 3D draw goes when
+all its vertices lie beyond the same edge of the scissor (2 px margin) or behind the camera, tested before the division by w.
+It mostly stops at the first vertex. Not with real-time shadows or in-between pictures (60 FPS).
+- Lake (r11b): 270-380 of about 740 draws a picture, 8-10 thousand vertices. Section 27's 16-18 % did not count those behind
+  the camera.
+- `RE4_GX_CULL=2` (drawn all the same, the GPU asked for each whether a pixel passed): 0 of 420,226 draws in the lake, 0 of
+  143,309 in r108. The check works: with the border 200 px too far in (`=3`) 33-45 % showed a pixel.
+- Lake, two runs each way, in turn, processor time of the render thread a picture: 26.6 and 26.8 ms drawn, **24.0 and 24.4 ms
+  left out**. Pictures a second the same: the GPU (33-34 ms) limits this view.
+
+**Unchanging scenery** (`RE4_GX_REUSE=3`, a measurement; nothing is kept yet). The game flushes the data cache for what it
+writes for the GP (`DCStoreRange`, `DCFlushRange`, ...), which the port ignored. `re4gx::noteWritten` now notes those calls,
+files read and ARAM copies, by KB. Every display list is compared by hash with its last use, and with what was noted.
+
+| Per picture | Lake, view turning | r108, standing | r108, walking |
+|---|---|---|---|
+| List vertices unchanged, nothing noted | about 50-83 % | 88 % | 83-90 % |
+| The same converted | 1.0-5.3 MB | 3.8 MB | 3.7-8.3 MB |
+| Unchanged but noted (converted for nothing) | about 1-3 % | 0 | 0 |
+| Changed, nothing noted | 17 times in 100 s, one list | 0 | 0 |
+| Time of the check by notes | 0.2-0.3 ms | 0.1-0.2 ms | 0.2-0.3 ms |
+
+- The 17 were one list (10,512 vertices, positions at 0x8139a480). With the decoder on the game's thread
+  (`RE4_GX_GPTHREAD=0`, 90 s) there were 0. So most likely the decoder read it between the write and its flush. The flush is
+  then noted after the read, so a kept copy would be renewed at the next use.
+- Comparing by hash (sections 10, 11) cost as much as it saved, about 11 ms of the helpers' time.
+- Expected from keeping these vertices in GPU buffers (`estimate`): the copy runs at about 1.1 GB/s (section 15), so 1-5 ms of
+  the render thread in the lake, 3-7 ms in r108, and most of the helpers' conversion. No gain where the GPU limits.
+- **Not checked:** a room change through a door, fights, events, other rooms, loading a save in play. Kept vertices must also
+  go when a room's memory is used again; files read are noted, a CPU decompression into place is not unless it is flushed.
+
+## 29. Scenery kept in graphics memory (`RE4_GX_REUSE=4`, `measured-K1`, 2026-12-22, build `d7fce35c`)
+
+Idea and rules: the comment above `struct Kept` in `port/whole/runtime/gx_decode.cpp`. The core keeps converted lists in
+one 24 MB memory, the renderer mirrors it in a mapped buffer. Default on the Shield; off: `RE4_GX_REUSE=0`; check: `=5`.
+
+One run each, lake benchmark 85 s; r108 from the instant save: 22 s still, a 10 s walk, the save loaded again.
+
+| Per picture | Lake, off | Lake, on | r108, off | r108, on |
+|---|---|---|---|---|
+| List vertices kept from before | 0 | 70-74 % | 0 | 88 % |
+| Vertex copy on the render thread | 5.2 ms | 1.4 ms | 3.6-7.9 ms | 0.4-1.1 ms |
+| Render thread, processor time | 23.2 ms | 23.5 ms | 11.7-15.1 ms | 11.3-14.7 ms |
+| Processor clock (logged) | 2006 MHz | 1445 MHz | 2218 MHz | 1734-2218 MHz |
+
+- **The render thread's total hardly falls in ms.** At the lake the clock was 28 % lower at the same time, so fewer cycles were
+  used; that the governor lowered it because of the saving is `likely`, not proven. A test at a fixed clock is missing.
+- Lake: time per chunk 35.0 ms both ways, GPU 30.9 against 31.5 ms: no frame rate gain, the GPU limits.
+- Check mode (lake, 2100 pictures, twice): 0 differences. In `=4`: 0 changes nobody told of. At most 7.1 of 24 MB used.
+- Pictures with it on and off look the same (r108 at the save, by eye). No fault seen after the walk and the second load.
+- The check mode compares a list once a picture, further uses count as "waiting": its 105 of 700 lists are the different
+  ones, not a sign of refused lists.
+- **The first build (`6463a772`) crashes at the start with `=4`: do not install it.** `WriteKept` (`re4_gx_frame_io.h`) used
+  `std::vector` in `core_api.cpp`, which is in `libre4_main.so`. There `new` is the game's heap, and the exported
+  `vector<unsigned char>` insert was taken by `libre4_platform.so` too. **Rule: no STL in what the game's library compiles.**
+- The owner played this build afterwards: "works great" (what was played is not recorded).
+- **Not measured or checked one by one:** fights, doors to another room, events, the 60 FPS in-between pictures, the helpers' time.

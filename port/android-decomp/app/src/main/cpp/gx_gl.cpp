@@ -599,7 +599,7 @@ struct GlRenderer final : GxCore {
   double ringWayMs[2] = {}, ringWayMb[2] = {};
   // where this chunk's vertices and indices lie (bytes) and the buffer of the vertices
   std::size_t vtxBase = 0, idxBase = 0;
-  GLuint drawVbo = 0;
+  GLuint drawVbo = 0, drawIbo = 0;
 
   static void *BufferStorage() {
     const char *ext = reinterpret_cast<const char *>(glGetString(GL_EXTENSIONS));
@@ -735,9 +735,66 @@ struct GlRenderer final : GxCore {
       ringCopies = 0;
     }
     glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, iring.buffer);
+    elementBuffer = drawIbo = iring.buffer;
     drawVbo = vring.buffer;
     stats.ringChunks++;
     return true;
+  }
+
+  // The core's kept scenery (GxCore::KeptUpload): one buffer mapped for good, vertices and indices. No fences: the core
+  // gives a place to something else only when no picture that draws from it can still be on its way.
+  GLuint keptBuffer = 0;
+  std::uint8_t *keptMap = nullptr;
+  GLuint elementBuffer = 0;  // bound to vao
+  void KeptUpload(const Re4GxChunk &chunk, bool all) override {
+    if (!keptBuffer) {
+      using Storage = void (*)(GLenum, GLsizeiptr, const void *, GLbitfield);
+      const auto storage = reinterpret_cast<Storage>(BufferStorage());
+      const GLsizeiptr size = static_cast<GLsizeiptr>(chunk.keptRoom);
+      glGenBuffers(1, &keptBuffer);
+      glBindBuffer(GL_ARRAY_BUFFER, keptBuffer);
+      if (storage) {
+        const GLbitfield flags = GL_MAP_WRITE_BIT | GL_MAP_PERSISTENT_BIT_EXT | GL_MAP_COHERENT_BIT_EXT;
+        storage(GL_ARRAY_BUFFER, size, nullptr, flags);
+        keptMap = static_cast<std::uint8_t *>(glMapBufferRange(GL_ARRAY_BUFFER, 0, size, flags));
+        if (!keptMap) {  // (its storage cannot be changed any more: a new one)
+          glDeleteBuffers(1, &keptBuffer);
+          glGenBuffers(1, &keptBuffer);
+          glBindBuffer(GL_ARRAY_BUFFER, keptBuffer);
+        }
+      }
+      if (!keptMap)
+        glBufferData(GL_ARRAY_BUFFER, size, nullptr, GL_DYNAMIC_DRAW);
+      GXLOG("GX kept scenery: a buffer of %u MB%s", chunk.keptRoom >> 20, keptMap ? ", mapped for good" : "");
+      all = true;
+    }
+    const auto put = [&](std::uint32_t at, std::uint32_t bytes) {
+      if (at > chunk.keptRoom || bytes > chunk.keptRoom - at)
+        return;
+      if (keptMap) {
+        std::memcpy(keptMap + at, chunk.kept + at, bytes);
+      } else {
+        glBindBuffer(GL_ARRAY_BUFFER, keptBuffer);
+        glBufferSubData(GL_ARRAY_BUFFER, static_cast<GLintptr>(at), static_cast<GLsizeiptr>(bytes), chunk.kept + at);
+      }
+    };
+    if (all) {
+      put(0, chunk.keptBytes);
+      return;
+    }
+    for (std::uint32_t i = 0; i < chunk.keptNewCount; i++)
+      put(chunk.keptNew[2 * i], chunk.keptNew[2 * i + 1]);
+  }
+  void KeptRelease() {
+    if (keptBuffer) {
+      glBindBuffer(GL_ARRAY_BUFFER, keptBuffer);
+      if (keptMap)
+        glUnmapBuffer(GL_ARRAY_BUFFER);
+      glDeleteBuffers(1, &keptBuffer);
+    }
+    keptBuffer = 0;
+    keptMap = nullptr;
+    keptAny = false;
   }
 
   // The ring for the in-between passes' blended vertices (EXT_buffer_storage, persistent and
@@ -1612,6 +1669,26 @@ struct GlRenderer final : GxCore {
 
   // `merge`: the merged draw call of a run that starts with `d` (DrawMerged; the XFM parts and
   // uMtx of its draws in mergeBlock).
+  // RE4_GX_CULL=2 or 3 (a check, slow): one query a draw, read before the next chunk
+  std::vector<GLuint> pixelQueries;
+  std::size_t pixelsAsked = 0;
+  void PixelsAskBegin() override {
+    if (pixelsAsked == pixelQueries.size()) {
+      GLuint q = 0;
+      glGenQueries(1, &q);
+      pixelQueries.push_back(q);
+    }
+    glBeginQuery(GL_ANY_SAMPLES_PASSED, pixelQueries[pixelsAsked++]);
+  }
+  void PixelsAskEnd() override { glEndQuery(GL_ANY_SAMPLES_PASSED); }
+  void PixelsAnswers() override {
+    for (std::size_t i = 0; i < pixelsAsked; i++) {
+      GLuint any = 0;
+      glGetQueryObjectuiv(pixelQueries[i], GL_QUERY_RESULT, &any);
+      outsideShown += any ? 1 : 0;
+    }
+    pixelsAsked = 0;
+  }
   void SubmitDraw(const Re4GxDraw &d, const void *program, const MergeCall *merge) override {
     const Program *p = static_cast<const Program *>(program);
     const ShaderKey &k = key;
@@ -1667,9 +1744,15 @@ struct GlRenderer final : GxCore {
     }
     // (an in-between picture's blended vertices: from blendVbo)
     // (the chunk's vertices: from the vertex ring at vtxBase, or from vbo)
-    const GLuint buffer = blendAt >= 0 ? (blendMap ? blendRing : blendVbo) : drawVbo;
-    const std::uint32_t at = blendAt >= 0 ? static_cast<std::uint32_t>(blendAt) : d.vertexOffset;
-    const std::uint32_t shift = blendAt >= 0 ? 0 : static_cast<std::uint32_t>(vtxBase);
+    // (scenery the core keeps: both from keptBuffer)
+    const bool kept = !merge && (d.indexOffset & RE4_GX_KEPT) != 0;
+    const GLuint buffer = blendAt >= 0 ? (blendMap ? blendRing : blendVbo) : kept ? keptBuffer : drawVbo;
+    const std::uint32_t at = blendAt >= 0 ? static_cast<std::uint32_t>(blendAt) : d.vertexOffset & ~RE4_GX_KEPT;
+    const std::uint32_t shift = blendAt >= 0 || kept ? 0 : static_cast<std::uint32_t>(vtxBase);
+    if (const GLuint elements = kept ? keptBuffer : drawIbo; elements != elementBuffer) {
+      glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, elements);
+      elementBuffer = elements;
+    }
     blendAt = -1;
     std::uint32_t base = shift + at;
     GLint baseVertex = 0;
@@ -1682,9 +1765,9 @@ struct GlRenderer final : GxCore {
       stats.attributeSetups++;
     }
     const GLenum mode = primitive == RE4_GX_LINES ? GL_LINES : primitive == RE4_GX_POINTS ? GL_POINTS : GL_TRIANGLES;
-    const std::uint32_t indexAt = merge ? merge->index : d.indexOffset;
+    const std::uint32_t indexAt = merge ? merge->index : d.indexOffset & ~RE4_GX_KEPT;
     const std::uint32_t indexCount = merge ? merge->count : d.indexCount;
-    const void *indices = reinterpret_cast<const void *>(idxBase + static_cast<std::uintptr_t>(indexAt) * 2);
+    const void *indices = reinterpret_cast<const void *>((kept ? 0 : idxBase) + static_cast<std::uintptr_t>(indexAt) * 2);
     Split(GxStats::kSplitBind);
     if (drawBaseVertex)
       drawBaseVertex(mode, static_cast<GLsizei>(indexCount), GL_UNSIGNED_SHORT, indices, baseVertex);
@@ -3764,6 +3847,19 @@ struct GlRenderer final : GxCore {
     }
     return id;
   }
+  unsigned MakeMippedOnGpu(unsigned w, unsigned h, unsigned levels, const std::uint8_t *level0) override {
+    Touched(); // binds the new texture
+    GLuint id = 0;
+    glGenTextures(1, &id);
+    glBindTexture(GL_TEXTURE_2D, id);
+    glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+    glTexStorage2D(GL_TEXTURE_2D, static_cast<GLsizei>(levels), GL_RGBA8, static_cast<GLsizei>(w),
+                   static_cast<GLsizei>(h));
+    glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, static_cast<GLsizei>(w), static_cast<GLsizei>(h), GL_RGBA,
+                    GL_UNSIGNED_BYTE, level0);
+    glGenerateMipmap(GL_TEXTURE_2D);
+    return id;
+  }
   // an HD replacement (GxCore::UploadHd): ETC2 / EAC levels as they are (OpenGL ES 3 always has them)
   GLenum compressedFormat = 0;
   unsigned BeginCompressed(unsigned encoding, unsigned, unsigned, unsigned) override {
@@ -3805,6 +3901,8 @@ struct GlRenderer final : GxCore {
   void RunBegin() override {
     GlRenderer &m = *this;
     m.Touched();
+    if (m.pixelsAsked)
+      m.PixelsAnswers();
     if (!m.interpPass && m.peekProgram)
       m.DeliverDepth();  // the depth maps the GPU finished since the last chunk go to the core
     if (m.stream)
@@ -3821,6 +3919,7 @@ struct GlRenderer final : GxCore {
     glBindBuffer(GL_ARRAY_BUFFER, m.vbo);
     glBufferData(GL_ARRAY_BUFFER, chunk.vertexBytes ? chunk.vertexBytes : 4, chunk.vertices, GL_STREAM_DRAW);
     glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, m.ibo);
+    m.elementBuffer = m.drawIbo = m.ibo;
     if (m.mergeMarks.empty()) {
       glBufferData(GL_ELEMENT_ARRAY_BUFFER, chunk.indexCount ? chunk.indexCount * 2 : 4, chunk.indices, GL_STREAM_DRAW);
     } else {
@@ -4633,6 +4732,7 @@ void GlRenderer::Release() {
     glDeleteBuffers(1, &m.blendVbo);
   m.blendVbo = 0;
   m.BlendRingRelease();
+  m.KeptRelease();
   m.RingRelease(m.vring, GL_ARRAY_BUFFER);
   m.RingRelease(m.iring, GL_ELEMENT_ARRAY_BUFFER);
   glDeleteBuffers(kXfParts, m.xfUbo);

@@ -47,7 +47,7 @@
 1. Read a play report of the current build: the mipmap cap has no numbers yet.
 2. Profile on the tablet with matching symbols. The NEON work of section 21 is untimed, and most of `libre4_platform.so`'s time is still unnamed.
 3. The village fight and r104 are limited by the render thread, r106 by the GPU (sections 19, 20).
-4. Grain or dithering the owner sees: needs a PNG screenshot (section 20).
+4. Grain the owner sees: the game has its own film grain, now a menu option (section 27); whether that is what they see is open.
 5. Before the layer thread is used on any other device: core placement and the performance hint do not know about it, and `coreCpuUs` times it instead of the game thread.
 6. Releases: the name is "ShieldEvil4" (decisions.md D18). Notes go in `port/android-decomp/docs/releases/shieldevil4-<version>.md`; bump `versionName` and `versionCode` in `port/android-decomp/app/build.gradle`.
 

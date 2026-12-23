@@ -1734,6 +1734,13 @@ final class CoreMenu extends Dialog {
       CoreBridge.setBloom(CoreBridge.bloomSent(graphics));
     });
     under(effectRow2, R.string.ingame_flares_help, R.string.ingame_bloom_help);
+    // the game's own noise over the picture (runtime/potato.cpp, bit 7 of the mask); on, as the game has it
+    MenuLayout.Buttons grainRow = buttonsRow(effects);
+    toggle(grainRow, R.string.ingame_film_grain, graphics.getBoolean(CoreBridge.FILM_GRAIN, true), on -> {
+      graphics.edit().putBoolean(CoreBridge.FILM_GRAIN, on).apply();
+      CoreBridge.setPotato(CoreBridge.potatoSent(graphics));
+    });
+    under(grainRow, R.string.ingame_film_grain_help);
     // Real-time shadows (RealtimeShadows; until 16.11.2026 debug builds only, since then every build, decisions of the
     // project owner): "Off > Characters > Characters and objects" (the project owner, 15.11.2026), since 16.11.2026
     // under the effects (the project owner: "Außerdem sollte der Echtzeitschatten unter ANZEIGE rein unter 'Effekte'"),

@@ -145,6 +145,10 @@ enum Re4GxLayout {
     RE4_GX_V_MATRIX = 1u << 12
 };
 
+/* Set in Re4GxDraw.vertexOffset and .indexOffset (both or none): the draw's vertices and indices are in
+ * Re4GxChunk.kept, not in the chunk (RE4_GX_REUSE=4). */
+#define RE4_GX_KEPT 0x80000000u
+
 typedef struct Re4GxDraw {
     uint32_t primitive;    /* Re4GxPrimitive | GX command (0x80..0xB8) << 8 | vertex format << 16 */
     uint32_t layout;       /* Re4GxLayout bits */
@@ -228,6 +232,14 @@ typedef struct Re4GxChunk {
      * the chunk before) in microseconds, 0 not known; the app's benchmark sees by it whether the processor holds the
      * game back (port/docs/leistungsprofil-plan.md). Not in the GX dumps. */
     uint32_t coreCpuUs;
+    /* RE4_GX_REUSE=4: vertices and indices that stay from chunk to chunk (scenery nobody wrote to); NULL: none. The
+     * renderer copies the parts `keptNew` names (pairs: first byte, bytes) into a buffer of its own of `keptRoom`
+     * bytes, at RE4_GX_CHUNK_RESET all `keptBytes`. A place is only used for something else once no chunk that names it
+     * can still be drawn. */
+    const uint8_t* kept;
+    uint32_t keptBytes, keptRoom;
+    const uint32_t* keptNew;
+    uint32_t keptNewCount; /* pairs */
 } Re4GxChunk;
 
 /* The oldest finished chunk, or NULL; attaches the renderer. */

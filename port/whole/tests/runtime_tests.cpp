@@ -1283,6 +1283,7 @@ int re4probe_qte_level(void);
 int re4probe_qte_auto(void);
 int re4probe_cheat_extras(void);
 int re4probe_potato(void);
+int re4probe_film_grain(void);
 int re4probe_handcannon(void);
 int re4probe_gyro_boat(void);
 int re4probe_aim_knife(void);
@@ -2326,6 +2327,16 @@ static void testPotato()
     report("potato", bad == 0);
 }
 
+// The app menu's "Film grain" (runtime/potato.cpp, bit 7; game_probe.cpp re4probe_film_grain)
+static void testFilmGrain()
+{
+    const int bad = re4probe_film_grain();
+    if (bad) {
+        re4_log("  film grain: failed checks 0x%x", bad);
+    }
+    report("film grain", bad == 0);
+}
+
 // Gyro aiming with the harpoon in the boat (runtime/gyro.cpp; game_probe.cpp re4probe_gyro_boat):
 // the sight across and up, the boat turning at the sight's limit, not before the aim, the log line
 static void testGyroBoat()
@@ -2921,6 +2932,7 @@ int re4_runtime_tests()
     testQteAuto();
     testCheatExtras();
     testPotato();
+    testFilmGrain();
     testHandcannon();
     testGyroBoat();
     testAimKnife();

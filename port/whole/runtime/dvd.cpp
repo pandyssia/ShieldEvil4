@@ -23,6 +23,7 @@
 // only after starting it. At the start the queue does not wait a frame
 // between its steps (patch 0085, re4_dvd_boot_fast below).
 #include "re4_runtime.h"
+#include "gx_internal.h"
 
 #include <ctype.h>
 #include <stdio.h>
@@ -744,6 +745,7 @@ s32 readFile(DVDFileInfo* fi, void* dst, s32 length, s32 offset)
     if (fseek(f, offset, SEEK_SET) == 0) {
         got = fread(dst, 1, (size_t) length, f);
     }
+    re4gx::noteWritten(dst, (size_t) length);
     long fileSize = -1;
     if (fseek(f, 0, SEEK_END) == 0) {
         fileSize = ftell(f);

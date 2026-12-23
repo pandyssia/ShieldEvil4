@@ -93,6 +93,8 @@
     <string name="ingame_flares_help">وهج العدسة: حلقات ملونة خافتة من أسطع الأضواء، كما تصنعها عدسة الكاميرا. هالات + وهج العدسة: وأيضًا توهج ناعم عند الشموع والمشاعل والمصابيح.</string>
     <string name="ingame_bloom">التوهج</string>
     <string name="ingame_bloom_help">التوهج: أسطع الأجزاء (المصابيح والنار وضوء الشمس) تتوهج بنعومة؛ وتبقى الواجهة والقوائم واضحة. متوقف ما دام أحد إعدادات وضع Potato مفعّلًا.</string>
+    <string name="ingame_film_grain">حبيبات الفيلم</string>
+    <string name="ingame_film_grain_help">حبيبات الفيلم: التشويش الدقيق المتحرك الذي تضيفه اللعبة نفسها فوق الصورة. عند إيقافه تصبح الصورة أنقى؛ ويبقى المطر والغبار.</string>
     <string name="ingame_dof">عمق الميدان</string>
     <string name="ingame_dof_focus">التركيز</string>
     <string name="ingame_dof_dynamic">ديناميكي</string>

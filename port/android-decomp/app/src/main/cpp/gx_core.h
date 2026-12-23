@@ -927,6 +927,10 @@ struct GxCore {
   // in-between pass); the state before the first op; after the last op; leaving the API for the app's other code
   virtual void RunBegin() = 0;
   virtual void UploadChunk(const Re4GxChunk &chunk) = 0;
+  // the parts of the core's kept scenery that `chunk` names as new, or all of it, into the renderer's buffer
+  virtual void KeptUpload(const Re4GxChunk &chunk, bool all) { (void) chunk, (void) all; }
+  std::uint32_t keptSequence = 0;
+  bool keptAny = false;  // the buffer holds what the chunks before named
   virtual void RunState() = 0;
   virtual void RunEnd() = 0;
   virtual void RunLeave() = 0;
@@ -990,6 +994,29 @@ struct GxCore {
   std::unique_ptr<MipWorker> mipWorker;
   std::uint32_t mipSerial = 0;
   void ApplyMips();  // the finished ones into their textures (the start of Run)
+  // RE4_GX_MIPS_NOW=1 (the Shield Tablet): the levels are there before the texture's first use, nothing is swapped in
+  // later. The GPU makes them (MakeMippedOnGpu); a cut-out's, whose coverage is kept, the render thread.
+  unsigned MipsAtOnce(MipJob &job);  // the new texture's id; 0: not possible
+  virtual unsigned MakeMippedOnGpu(unsigned, unsigned, unsigned, const std::uint8_t *) { return 0; }
+  // RE4_GX_DRAW_SIZE=1 (a measurement): how large and how far the picture's draws are, every 30th picture
+  void NoteDrawSize(const Re4GxDraw &d, const Re4GxChunk &chunk);
+  void LogDrawSizes();
+  // RE4_GX_CULL: 1 a 3D draw completely beside the picture is left out (the Shield; the picture stays the same); 2 it
+  // is drawn all the same and the GPU asked whether a pixel of it showed; 3 as 2 with a border 200 pixels too far in,
+  // so that some must show (checks the check)
+  bool Outside(const Re4GxDraw &d, const Re4GxChunk &chunk) const;
+  void LogOutside();
+  virtual void PixelsAskBegin() {}   // around a draw: did a pixel of it pass?
+  virtual void PixelsAskEnd() {}
+  virtual void PixelsAnswers() {}    // the answers so far into outsideShown
+  int cullMode = -1;                 // -1: the switch not read yet
+  unsigned outsideDraws = 0, outsideShown = 0, outsideAll = 0, outsidePictures = 0;
+  std::uint64_t outsideVertices = 0;
+  struct DrawSizes {
+    unsigned draws[4][7] = {}, vertices[4][7] = {};  // by distance, by size on the picture
+    unsigned pictures = 0;
+  } drawSizes;
+  bool sizeThis = false;
   void NoteMips(const MipJob &job, std::chrono::steady_clock::time_point started);
   // a new RGBA texture of `w` x `h` with `level0` and the levels below it, all there before its first use; 0: the
   // API has none (its mipmaps are then made on the render thread, at the upload)
