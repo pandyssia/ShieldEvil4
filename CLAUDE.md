@@ -1,6 +1,6 @@
 # Project: Resident Evil 4 (GameCube debug build G4BE08) → Android
 
-if using adb to control tablet, turn screen off if not testing, turn screen on before running tests.
+if using adb to control tablet, turn screen off if not testing, turn screen on before running tests. tablet loses charge when screen on.
 
 ## Working together
 
